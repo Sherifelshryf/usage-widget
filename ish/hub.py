@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 UA = "usage-hub/%s (iSH; iOS)" % VERSION
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("HUB_PORT", "1455"))  # 1455 = the address ChatGPT sign-in returns to
@@ -613,7 +613,19 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 #foot a{color:var(--faint);text-decoration:none}
 #down{display:none;position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 14px);background:#2a1416;color:#ffc0c0;border-radius:14px;padding:12px 14px;font-size:14px;text-align:center;z-index:5}
 body.dim{filter:brightness(.4)}
-@media (orientation:landscape){#cards{flex-direction:row}.card{margin:0 6px 10px}.ring{max-width:130px}.pct{font-size:30px}}
+@media (orientation:landscape){
+body{padding:calc(env(safe-area-inset-top) + 10px) max(10px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px,env(safe-area-inset-left))}
+#cards{flex-direction:row}
+.card{margin:0 5px 8px;padding:12px 6px 10px;border-radius:24px}
+.head{padding:0 10px}
+.name{font-size:19px}
+.gauge{width:49%}
+.ring{max-width:min(170px,calc(100vh - 150px))}
+.pct{font-size:38px}
+.lbl{font-size:13px}
+.reset{font-size:13px;margin-top:6px}
+#foot{padding:0 12px}
+}
 </style></head><body>
 <div id="down">Can't reach the hub. Open the <b>iSH</b> app once, then come back.</div>
 <div id="cards">
