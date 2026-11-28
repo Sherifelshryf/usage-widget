@@ -113,10 +113,17 @@ async function handler(req, res) {
   try { b = await readJson(req); } catch (e) { return send(res, 400, { error: "bad request" }); }
   if (!b || !L.validKey(b.k)) return send(res, 400, { error: "This link is missing its key. Open the full link again." });
   const h = L.ids(b.k);
+  const t0 = Date.now();
+  const tag = h.id.slice(0, 6); // short, non-secret label to tell links apart in logs
+  const done = (code, obj) => {
+    const st = obj && obj.claude ? " claude=" + obj.claude.status + " codex=" + obj.codex.status : obj && obj.ok !== undefined ? " ok=" + obj.ok : "";
+    console.log("[hub] " + b.action + " link=" + tag + " " + code + " " + (Date.now() - t0) + "ms" + st);
+    return send(res, code, obj);
+  };
   try {
     if (b.action === "status") {
       const { state } = await L.load(h);
-      return send(res, 200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens) });
+      return done( 200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens) });
     }
     if (b.action === "usage" || b.action === "report") {
       const problems = {};
@@ -131,35 +138,35 @@ async function handler(req, res) {
       const withShape = b.action === "report";
       const out = { now: Date.now(), claude: publicView(state.claude, withShape), codex: publicView(state.codex, withShape) };
       for (const svc of SVCS) if (problems[svc] && !out[svc].message) out[svc].message = problems[svc];
-      return send(res, 200, out);
+      return done( 200, out);
     }
     if (b.action === "signin" || b.action === "import") {
       const svc = b.svc;
-      if (SVCS.indexOf(svc) < 0) return send(res, 400, { error: "unknown service" });
+      if (SVCS.indexOf(svc) < 0) return done( 400, { error: "unknown service" });
       let tokens;
       if (b.action === "signin") {
         const str = (v) => typeof v === "string" && v.length > 0 && v.length < 4096;
-        if (!str(b.code) || !str(b.verifier)) return send(res, 400, { error: "missing code" });
+        if (!str(b.code) || !str(b.verifier)) return done( 400, { error: "missing code" });
         const r = await L.exchangeCode(svc, b.code, b.state || "", b.verifier);
         if (r.status !== 200 || !r.json || !r.json.access_token) {
-          return send(res, 200, { ok: false, error: (svc === "claude" ? "Claude" : "ChatGPT") + " sign-in failed: " + L.errText(r) });
+          return done( 200, { ok: false, error: (svc === "claude" ? "Claude" : "ChatGPT") + " sign-in failed: " + L.errText(r) });
         }
         tokens = L.tokensFrom(svc, r.json, null);
       } else {
         tokens = validTokens(svc, b.tokens);
-        if (!tokens) return send(res, 400, { error: "invalid login" });
+        if (!tokens) return done( 400, { error: "invalid login" });
       }
       await L.update(h, (state) => Object.assign({}, state, { [svc]: { tokens, cache: null, failures: 0, nextAt: 0, lock: 0 } }));
-      return send(res, 200, { ok: true });
+      return done( 200, { ok: true });
     }
     if (b.action === "signout") {
       await L.update(h, (state) => (state.claude || state.codex ? {} : null));
-      return send(res, 200, { ok: true });
+      return done( 200, { ok: true });
     }
-    return send(res, 400, { error: "unknown action" });
+    return done( 400, { error: "unknown action" });
   } catch (e) {
     console.error("[hub] request failed", b.action, e && e.name, e && String(e.message).slice(0, 200));
-    return send(res, 503, { error: "Server error (" + (e && e.name) + "), retrying" });
+    return done( 503, { error: "Server error (" + (e && e.name) + "), retrying" });
   }
 }
 
