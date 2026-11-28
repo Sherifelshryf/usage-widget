@@ -241,15 +241,19 @@ function decrypt(key, data) {
   d.setAuthTag(b.subarray(12, 28));
   return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8"));
 }
+function strongEtag(e) { return typeof e === "string" ? e.replace(/^W\//, "") : e; }
+
 // One private blob per link: hubs/<id>.txt. Writes are conditional on the ETag we read
 // (ifMatch), so two devices renewing a login at the same moment can't overwrite each other.
 function blobStore() {
   const blob = require("@vercel/blob");
   return {
     async get(path) {
-      const r = await blob.get(path, { access: "private", useCache: false });
+      // identity encoding: compressed responses come back with a weak ETag (W/"…"), which
+      // conditional writes (If-Match) never accept. Strip "W/" as a fallback too.
+      const r = await blob.get(path, { access: "private", useCache: false, headers: { "Accept-Encoding": "identity" } });
       if (!r || r.statusCode !== 200) return null;
-      return { data: await new Response(r.stream).text(), etag: r.blob.etag };
+      return { data: await new Response(r.stream).text(), etag: strongEtag(r.blob.etag) };
     },
     async put(path, data, etag) {
       try {
@@ -266,10 +270,14 @@ function blobStore() {
 // In-memory stand-in with the same conditional-write behaviour, for tests.
 const MEM = new Map();
 const memStore = {
-  async get(path) { return MEM.has(path) ? Object.assign({}, MEM.get(path)) : null; },
+  async get(path) {
+    if (!MEM.has(path)) return null;
+    const cur = MEM.get(path);
+    return { data: cur.data, etag: strongEtag('W/"' + cur.etag + '"') }; // like Blob behind compression
+  },
   async put(path, data, etag) {
     const cur = MEM.get(path);
-    if (etag ? !cur || cur.etag !== etag : !!cur) return null;
+    if (etag ? !cur || '"' + cur.etag + '"' !== etag : !!cur) return null;
     const next = { data, etag: crypto.randomBytes(8).toString("hex") };
     MEM.set(path, next);
     return next.etag;
@@ -301,5 +309,5 @@ async function update(h, fn) {
   throw new Error("busy, try again");
 }
 
-module.exports = { MEM, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
+module.exports = { MEM, strongEtag, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
   parseClaudeUsage, parseCodexUsage, redactShape, errText, num };
