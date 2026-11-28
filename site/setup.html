@@ -3,6 +3,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Usage Settings</title>
 <style>
@@ -21,71 +22,98 @@ ol{padding-left:20px;margin:6px 0 4px}li{margin:4px 0}
 .btn.secondary{background:#262a35}
 .btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
 input[type=text]{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--fg);margin-top:10px;-webkit-appearance:none}
+.link{font:600 14px ui-monospace,Menlo,monospace;background:#0b0d12;border:1px solid var(--line);border-radius:10px;padding:12px;word-break:break-all;-webkit-user-select:all;user-select:all}
 .flash{padding:12px 14px;border-radius:12px;margin:10px 0 0;font-size:15px;display:none}
 .flash.ok{display:block;background:#14301f;color:#9be3b0}.flash.err{display:block;background:#311717;color:#ffb0b0}
 pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;background:#0b0d12;padding:12px;border-radius:10px;margin:10px 0 0;display:none}
-code{font:600 14px ui-monospace,Menlo,monospace;background:#0b0d12;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+[hidden]{display:none!important}
 </style></head><body><div class="wrap">
 <h1>Settings</h1>
 
-<div class="box"><h2>1. Claude</h2><div class="st" id="st-claude"></div>
+<div class="box"><h2>Your link</h2>
+<div id="has-link" hidden>
+  <div class="link" id="link"></div>
+  <button class="btn" id="copy-link" type="button">Copy link</button>
+  <p class="muted">Open this link on any phone, tablet or computer: it shows your usage right away, no sign-in. Add it to the Home Screen from Safari for full screen. Anyone with the link can see your usage numbers (never your logins), so keep it to your own devices.</p>
+</div>
+<div id="no-link" hidden>
+  <p class="muted" style="margin-top:0">Create your link once. Your Claude and ChatGPT logins are saved with it, encrypted with a secret that only exists inside the link.</p>
+  <button class="btn" id="create" type="button">Create my link</button>
+  <input type="text" id="in-link" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Or paste a link you already have">
+  <button class="btn secondary" id="use-link" type="button">Use this link</button>
+</div>
+<div class="flash" id="fl-link"></div></div>
+
+<div id="signins" hidden>
+<div class="box"><h2>Claude</h2><div class="st" id="st-claude">Checking…</div>
 <ol><li>Tap <b>Sign in to Claude</b>. Safari opens. Sign in and tap <b>Authorize</b>.</li>
-<li>Tap <b>Copy Code</b>, then come back to this app.</li><li>Paste the code below and tap <b>Save</b>.</li></ol>
-<a class="btn" id="go-claude" target="_blank" rel="noopener" aria-disabled="true">Sign in to Claude</a>
+<li>Tap <b>Copy Code</b>, then come back here.</li><li>Paste the code below and tap <b>Save</b>.</li></ol>
+<a class="btn" id="go-claude" target="_blank" rel="noopener noreferrer" aria-disabled="true">Sign in to Claude</a>
 <input type="text" id="in-claude" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the Claude code here">
 <button class="btn" id="save-claude" type="button">Save</button><div class="flash" id="fl-claude"></div></div>
 
-<div class="box"><h2>2. ChatGPT (Codex)</h2><div class="st" id="st-codex"></div>
+<div class="box"><h2>ChatGPT (Codex)</h2><div class="st" id="st-codex">Checking…</div>
 <ol><li>Tap <b>Sign in to ChatGPT</b>. Safari opens. Sign in.</li>
 <li>At the end Safari says it <b>can't connect to the server</b>. That's expected.</li>
-<li>Tap the address bar, then <b>Copy</b> the whole address. Come back to this app.</li>
+<li>Tap the address bar, then <b>Copy</b> the whole address. Come back here.</li>
 <li>Paste it below and tap <b>Save</b>.</li></ol>
-<a class="btn" id="go-codex" target="_blank" rel="noopener" aria-disabled="true">Sign in to ChatGPT</a>
+<a class="btn" id="go-codex" target="_blank" rel="noopener noreferrer" aria-disabled="true">Sign in to ChatGPT</a>
 <input type="text" id="in-codex" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the address here (http://localhost:1455/…)">
 <button class="btn" id="save-codex" type="button">Save</button><div class="flash" id="fl-codex"></div></div>
 
-<div class="box"><h2>3. Dashboard</h2>
-<a class="btn" href="/">Open dashboard</a>
+<div class="box"><h2>Dashboard</h2>
+<a class="btn" id="open-dash" href="/">Open dashboard</a>
 <button class="btn secondary" id="report" type="button">Test report (to send to Claude)</button>
-<button class="btn secondary" id="copy" type="button" style="display:none">Copy report</button>
-<pre id="out"></pre>
-<p class="muted">Add this app to the Home Screen from Safari (Share → Add to Home Screen) and sign in from the icon: the icon keeps its own logins, separate from Safari.</p></div>
+<button class="btn secondary" id="copy" type="button" hidden>Copy report</button>
+<pre id="out"></pre></div>
 
 <div class="box"><h2>Sign out</h2>
-<button class="btn secondary" id="signout" type="button">Remove both logins from this phone</button><div class="flash" id="fl-out"></div></div>
+<button class="btn secondary" id="signout" type="button">Remove both logins from this link</button>
+<button class="btn secondary" id="forget" type="button">Forget this link on this device only</button>
+<div class="flash" id="fl-out"></div></div>
+</div>
 <p class="muted" id="ver"></p>
 </div>
 <script src="/app.js"></script>
 <script>
 (function(){
 function $(id){return document.getElementById(id);}
-function status(){["claude","codex"].forEach(function(s){var el=$("st-"+s),on=UH.signedIn(s);el.className="st "+(on?"ok":"bad");el.textContent=on?"Signed in ✓":"Not signed in";});}
 function flash(id,msg,ok){var el=$(id);el.className="flash "+(ok?"ok":"err");el.textContent=msg;}
+function copyText(text,btn,label){function ok(){btn.textContent="Copied ✓";setTimeout(function(){btn.textContent=label;},2500);}
+ function fb(){var t=document.createElement("textarea");t.value=text;t.setAttribute("readonly","");document.body.appendChild(t);t.select();t.setSelectionRange(0,text.length);
+  var done=false;try{done=document.execCommand("copy");}catch(e){}document.body.removeChild(t);if(done)ok();else btn.textContent="Select the text and copy it";}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,fb);else fb();}
+function status(){UH.api("status").then(function(r){["claude","codex"].forEach(function(s){var el=$("st-"+s);
+ if(r.error||r.net){el.className="st bad";el.textContent=r.error||"Can't reach the server";return;}
+ el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?"Signed in ✓ (saved in your link)":"Not signed in";});});}
 function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
+function show(){var k=UH.key();$("has-link").hidden=!k;$("no-link").hidden=!!k;$("signins").hidden=!k;
+ if(k){$("link").textContent=UH.link(k);$("open-dash").href=UH.withKey("/");try{history.replaceState(null,"","/setup.html?k="+k);}catch(e){}status();prep("claude");prep("codex");}}
+$("create").addEventListener("click",function(){UH.newKey();show();flash("fl-link","Link created. Now sign in to Claude and ChatGPT below, then copy the link to your other devices.",true);});
+$("use-link").addEventListener("click",function(){if(UH.useLink($("in-link").value)){show();flash("fl-link","Using that link on this device.",true);}else flash("fl-link","That doesn't look like a Usage Hub link (it contains ?k=).",false);});
+$("copy-link").addEventListener("click",function(){copyText(UH.link(),this,"Copy link");});
 ["claude","codex"].forEach(function(svc){
- prep(svc);
  $("save-"+svc).addEventListener("click",function(){var b=this,v=$("in-"+svc).value;b.textContent="Saving…";
-  UH.finishSignIn(svc,v).then(function(){flash("fl-"+svc,(svc==="claude"?"Claude":"ChatGPT")+" signed in ✓ Open the dashboard.",true);$("in-"+svc).value="";status();prep(svc);},
+  UH.finishSignIn(svc,v).then(function(){flash("fl-"+svc,(svc==="claude"?"Claude":"ChatGPT")+" signed in ✓ It now works on every device with your link.",true);$("in-"+svc).value="";status();prep(svc);},
    function(e){flash("fl-"+svc,e.message||String(e),false);prep(svc);}).then(function(){b.textContent="Save";});});
 });
 var report="";
 $("report").addEventListener("click",function(){var b=this;b.textContent="Checking…";
- Promise.all([UH.check("claude"),UH.check("codex")]).then(function(rs){
+ UH.api("report").then(function(r){
   var lines=["Usage Hub app "+UH.VERSION+" report - "+new Date().toISOString(),navigator.userAgent,""];
-  [["Claude",rs[0]],["Codex (ChatGPT)",rs[1]]].forEach(function(x){var r=x[1];lines.push("== "+x[0]+" ==");
-   lines.push("Result: "+String(r.status).toUpperCase()+(r.message?" - "+r.message:""));
-   if(r.httpStatus!==undefined)lines.push("HTTP "+r.httpStatus);
-   if(r.tokenExpiresIn)lines.push("Login valid for "+Math.round(r.tokenExpiresIn/60000)+" min (renews automatically)");
-   (r.meters||[]).forEach(function(m){lines.push("  "+m.label+": "+Math.round(m.usedPercent)+"% used"+(m.resetsAt?", resets in "+UH.fmt(Date.parse(m.resetsAt)-Date.now()):""));});
-   if(r.extra&&Object.keys(r.extra).length)lines.push("Extra: "+JSON.stringify(r.extra));
-   if(r.shape)lines.push("Response shape (personal values hidden):\n"+JSON.stringify(r.shape,null,1));lines.push("");});
-  report=lines.join("\n");$("out").textContent=report;$("out").style.display="block";$("copy").style.display="block";b.textContent="Test report (to send to Claude)";});});
-$("copy").addEventListener("click",function(){var b=this;function ok(){b.textContent="Copied ✓";}
- function fb(){var t=document.createElement("textarea");t.value=report;document.body.appendChild(t);t.select();t.setSelectionRange(0,report.length);
-  try{document.execCommand("copy");ok();}catch(e){b.textContent="Select the text and copy it";}document.body.removeChild(t);}
- if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(report).then(ok,fb);else fb();});
-$("signout").addEventListener("click",function(){UH.signOut();status();prep("claude");prep("codex");flash("fl-out","Both logins removed from this phone.",true);});
-$("ver").textContent="Usage Hub "+UH.VERSION+" · logins are stored only on this phone";
-status();
+  if(r.error||r.net)lines.push("Server: "+(r.error||"no connection"));
+  [["Claude",r.claude],["Codex (ChatGPT)",r.codex]].forEach(function(x){var s=x[1];if(!s)return;lines.push("== "+x[0]+" ==");
+   lines.push("Result: "+String(s.status).toUpperCase()+(s.message?" - "+s.message:""));
+   if(s.httpStatus!==undefined&&s.httpStatus!==null)lines.push("HTTP "+s.httpStatus);
+   if(s.tokenExpiresIn)lines.push("Login valid for "+Math.round(s.tokenExpiresIn/60000)+" min (renews automatically)");
+   (s.meters||[]).forEach(function(m){lines.push("  "+m.label+": "+Math.round(100-m.usedPercent)+"% left"+(m.resetsAt?", resets in "+UH.fmt(Date.parse(m.resetsAt)-Date.now()):""));});
+   if(s.extra&&Object.keys(s.extra).length)lines.push("Extra: "+JSON.stringify(s.extra));
+   if(s.shape)lines.push("Response shape (personal values hidden):\n"+JSON.stringify(s.shape,null,1));lines.push("");});
+  report=lines.join("\n");$("out").textContent=report;$("out").style.display="block";$("copy").hidden=false;b.textContent="Test report (to send to Claude)";});});
+$("copy").addEventListener("click",function(){copyText(report,this,"Copy report");});
+$("signout").addEventListener("click",function(){UH.api("signout").then(function(r){flash("fl-out",r.ok?"Both logins removed from this link.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
+$("forget").addEventListener("click",function(){UH.forgetKey();show();flash("fl-link","This device forgot the link. Your logins are still saved in the link itself.",true);});
+$("ver").textContent="Usage Hub "+UH.VERSION;
+UH.migrateLocal().then(show,show);
 })();
 </script></body></html>

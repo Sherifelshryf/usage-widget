@@ -1,0 +1,7 @@
+{
+  "name": "usage-hub-site",
+  "private": true,
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  }
+}

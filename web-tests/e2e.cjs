@@ -1,33 +1,38 @@
-// End-to-end test of the web app: real browser (iPhone-sized), local copy of the site + relay,
-// and fake Claude/ChatGPT servers. Run: node web-tests/e2e.cjs
+// End-to-end test: real browser, local copy of the site + /api/hub, in-memory encrypted store,
+// fake Claude/ChatGPT servers. Simulates several devices sharing one link.
+// Run: node web-tests/e2e.cjs   (set SHOT_DIR=... to save screenshots)
 const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const { chromium } = require("playwright");
 const SITE = path.join(__dirname, "..", "site");
 const jwt = (o) => "h." + Buffer.from(JSON.stringify(o)).toString("base64url") + ".s";
-const calls = [];
-let claudeUsage401 = true, codexFirst429 = true;
+const SECRETS = ["fake-claude-access-one", "fake-claude-access-two", "fake-claude-refresh-one", "fake-claude-refresh-two", "fake-codex-refresh-one", "fake-legacy-access", "fake-legacy-refresh", "fake-account-nine"];
+const count = {};
+let codex429 = false;
 
 const upstream = http.createServer((req, res) => {
   let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
-    calls.push({ path: req.url, body, headers: req.headers });
-    const send = (code, o) => { res.writeHead(code, { "Content-Type": "application/json", ...(code === 429 ? { "Retry-After": "60" } : {}) }); res.end(JSON.stringify(o)); };
+    count[req.url] = (count[req.url] || 0) + 1;
+    const send = (code, o) => { res.writeHead(code, { "Content-Type": "application/json", ...(code === 429 ? { "Retry-After": "600" } : {}) }); res.end(JSON.stringify(o)); };
     if (req.url === "/claude/token") {
       const j = JSON.parse(body);
-      if (j.grant_type === "authorization_code") { assert.equal(j.code, "CLAUDECODE"); assert.ok(j.code_verifier); return send(200, { access_token: "ca1", refresh_token: "cr1", expires_in: 28800 }); }
-      assert.equal(j.refresh_token, "cr1"); return send(200, { access_token: "ca2", refresh_token: "cr2", expires_in: 28800 });
+      if (j.grant_type === "authorization_code") { assert.equal(j.code, "CLAUDECODE"); assert.ok(j.code_verifier); return send(200, { access_token: "fake-claude-access-one", refresh_token: "fake-claude-refresh-one", expires_in: 28800 }); }
+      if (j.refresh_token === "fake-claude-refresh-one") return send(200, { access_token: "fake-claude-access-two", refresh_token: "fake-claude-refresh-two", expires_in: 28800 });
+      if (j.refresh_token === "fake-legacy-refresh") return send(200, { access_token: "fake-claude-access-two", refresh_token: "fake-claude-refresh-two", expires_in: 28800 });
+      return send(400, { error: "invalid_grant" }); // a refresh token used twice
     }
     if (req.url === "/claude/usage") {
-      if (claudeUsage401) { claudeUsage401 = false; return send(401, { error: { message: "expired" } }); }
-      assert.equal(req.headers.authorization, "Bearer ca2"); assert.equal(req.headers["anthropic-beta"], "oauth-2025-04-20");
+      const auth = req.headers.authorization;
+      if (auth === "Bearer fake-claude-access-one" || auth === "Bearer fake-legacy-access") return send(401, { error: { message: "expired" } });
+      assert.equal(auth, "Bearer fake-claude-access-two");
       return send(200, { five_hour: { utilization: 19, resets_at: new Date(Date.now() + 8.8e6).toISOString() }, seven_day: { utilization: 46, resets_at: new Date(Date.now() + 1.8e8).toISOString() } });
     }
     if (req.url === "/codex/token") {
       const f = new URLSearchParams(body); assert.equal(f.get("code"), "CODEXCODE"); assert.equal(f.get("redirect_uri"), "http://localhost:1455/auth/callback");
-      return send(200, { access_token: jwt({ exp: Date.now() / 1000 + 9e5 }), refresh_token: "xr1", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acc-9" } }) });
+      return send(200, { access_token: jwt({ exp: Date.now() / 1000 + 9e5 }), refresh_token: "fake-codex-refresh-one", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "fake-account-nine" } }) });
     }
     if (req.url === "/codex/usage") {
-      assert.equal(req.headers["chatgpt-account-id"], "acc-9");
-      if (codexFirst429) { codexFirst429 = false; return send(429, { detail: "slow down" }); }
+      assert.equal(req.headers["chatgpt-account-id"], "fake-account-nine");
+      if (codex429) return send(429, { detail: "slow down" });
       return send(200, { plan_type: "go", rate_limit: { primary_window: { used_percent: 2, limit_window_seconds: 2592000, reset_at: Math.floor(Date.now() / 1000) + 2.58e6 } } });
     }
     send(404, {});
@@ -37,79 +42,110 @@ const upstream = http.createServer((req, res) => {
 async function main() {
   await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
   process.env.UH_TEST_UPSTREAM = "http://127.0.0.1:" + upstream.address().port;
-  const relay = require(path.join(SITE, "api", "relay.js"));
+  process.env.UH_TEST_STORE = "memory";
+  process.env.UH_TEST_TTL_MS = "1500";
+  const hub = require(path.join(SITE, "api", "hub.js"));
+  const L = require(path.join(SITE, "api", "_lib.js"));
   const types = { ".html": "text/html", ".js": "application/javascript", ".json": "application/json", ".png": "image/png" };
   const site = http.createServer((req, res) => {
     const u = req.url.split("?")[0];
-    if (u === "/api/relay") return relay(req, res);
+    if (u === "/api/hub") return hub(req, res);
     const f = path.join(SITE, u === "/" ? "index.html" : u);
-    if (!f.startsWith(SITE) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    if (!f.startsWith(SITE) || u.startsWith("/api") || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "Content-Type": types[path.extname(f)] || "text/plain" }); fs.createReadStream(f).pipe(res);
   });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
-  // crypto.subtle needs a secure context: localhost counts
-  const base = "http://localhost:" + site.address().port;
+  const base = "http://localhost:" + site.address().port; // localhost = secure context for crypto.subtle
+  const api = (body, headers) => fetch(base + "/api/hub", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers || {}), body: JSON.stringify(body) });
 
-  // relay rejects other sites and unknown destinations
-  const bad = await fetch(base + "/api/relay", { method: "POST", headers: { Origin: "https://evil.example", "Content-Type": "application/json" }, body: "{}" });
-  assert.equal(bad.status, 403);
-  const unk = await fetch(base + "/api/relay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target: "x" }) });
-  assert.equal(unk.status, 400);
-  const wrongClient = await fetch(base + "/api/relay", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target: "claude_token", payload: { body: { grant_type: "refresh_token", refresh_token: "r", client_id: "someone-else" } } }) });
-  assert.equal(wrongClient.status, 400);
+  assert.equal((await api({ action: "status" }, { Origin: "https://evil.example" })).status, 403);
+  assert.equal((await api({ action: "status" })).status, 400); // no key
+  assert.equal((await api({ action: "status", k: "short" })).status, 400);
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2 });
-  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(base + "/");
-  await page.waitForSelector(".welcome");
-  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + "/web-welcome.png" });
+  const responses = [];
+  const device = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message));
+    page.on("response", async (r) => { if (r.url().includes("/api/hub")) { try { responses.push(await r.text()); } catch (e) {} } });
+    return page;
+  };
 
-  await page.goto(base + "/setup.html");
-  await page.waitForFunction(() => document.getElementById("go-claude").getAttribute("aria-disabled") === "false" && document.getElementById("go-codex").getAttribute("aria-disabled") === "false");
-  const claudeUrl = new URL(await page.getAttribute("#go-claude", "href"));
-  assert.equal(claudeUrl.origin + claudeUrl.pathname, "https://claude.com/cai/oauth/authorize");
-  assert.equal(claudeUrl.searchParams.get("redirect_uri"), "https://platform.claude.com/oauth/code/callback");
-  assert.equal(claudeUrl.searchParams.get("code_challenge_method"), "S256");
-  // reload keeps the same pending sign-in (iOS reloads Home Screen apps when you switch back)
-  await page.reload();
-  await page.waitForFunction(() => document.getElementById("go-claude").getAttribute("aria-disabled") === "false");
-  assert.equal(new URL(await page.getAttribute("#go-claude", "href")).searchParams.get("state"), claudeUrl.searchParams.get("state"));
-  // wrong state is refused
-  await page.fill("#in-claude", "CLAUDECODE#wrong"); await page.click("#save-claude");
-  await page.waitForSelector("#fl-claude.err"); assert.match(await page.textContent("#fl-claude"), /older sign-in/);
-  await page.fill("#in-claude", "CLAUDECODE#" + claudeUrl.searchParams.get("state")); await page.click("#save-claude");
-  await page.waitForSelector("#fl-claude.ok");
-  const codexUrl = new URL(await page.getAttribute("#go-codex", "href"));
-  assert.equal(codexUrl.searchParams.get("redirect_uri"), "http://localhost:1455/auth/callback");
-  await page.fill("#in-codex", "http://localhost:1455/auth/callback?code=CODEXCODE&scope=openid&state=" + codexUrl.searchParams.get("state"));
-  await page.click("#save-codex"); await page.waitForSelector("#fl-codex.ok");
-  assert.match(await page.textContent("#st-codex"), /Signed in/);
+  // ── Device A: first visit, create link, sign in to both ──
+  const A = await device();
+  await A.goto(base + "/");
+  await A.waitForSelector(".welcome");
+  await A.click(".welcome a");
+  await A.waitForSelector("#create");
+  await A.click("#create");
+  await A.waitForSelector("#has-link:not([hidden])");
+  const link = (await A.textContent("#link")).trim();
+  assert.match(link, /\/\?k=[A-Za-z0-9_-]{43}$/);
+  await A.waitForFunction(() => document.getElementById("go-claude").getAttribute("aria-disabled") === "false" && document.getElementById("go-codex").getAttribute("aria-disabled") === "false");
+  const cState = new URL(await A.getAttribute("#go-claude", "href")).searchParams.get("state");
+  await A.fill("#in-claude", "CLAUDECODE#wrong"); await A.click("#save-claude");
+  await A.waitForSelector("#fl-claude.err");
+  await A.fill("#in-claude", "CLAUDECODE#" + cState); await A.click("#save-claude");
+  await A.waitForSelector("#fl-claude.ok");
+  const xState = new URL(await A.getAttribute("#go-codex", "href")).searchParams.get("state");
+  await A.fill("#in-codex", "http://localhost:1455/auth/callback?code=CODEXCODE&scope=openid&state=" + xState); await A.click("#save-codex");
+  await A.waitForSelector("#fl-codex.ok");
+  await A.waitForFunction(() => /Signed in/.test(document.getElementById("st-claude").textContent) && /Signed in/.test(document.getElementById("st-codex").textContent));
 
-  await page.goto(base + "/");
-  await page.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
-  const claudePcts = await page.$$eval("#claude .pct", (e) => e.map((x) => x.textContent));
-  assert.deepEqual(claudePcts, ["81%", "54%"]);
-  assert.match(await page.textContent("#claude .lbl"), /5-hour left/);
-  // codex first answered 429 -> shows backing off, not signed out
-  const codexText = await page.textContent("#codex");
-  assert.ok(/Too many checks|Checking/.test(codexText), codexText);
-  // stored tokens rotated after the 401 renewal
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("uh.claude")).refreshToken);
-  assert.equal(stored, "cr2");
-  // no token ever rendered into the page
-  const html = await page.content();
-  for (const s of ["ca1", "ca2", "cr1", "cr2", "xr1", "acc-9"]) assert.ok(!html.includes(">" + s + "<") && !html.includes('"' + s + '"'), s);
-  // codex retry after backoff: fast-forward its schedule
-  await page.evaluate(() => { const l = JSON.parse(localStorage.getItem("uh.last")); return l; });
-  await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll("#codex .pct").length === 1, null, { timeout: 15000 });
-  assert.deepEqual(await page.$$eval("#codex .pct", (e) => e.map((x) => x.textContent)), ["98%"]);
-  assert.match(await page.textContent("#codex .lbl"), /30-day left/);
-  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + "/web-dashboard.png" });
-  assert.deepEqual(errors, []);
+  await A.click("#open-dash");
+  await A.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2 && document.querySelectorAll("#codex .pct").length === 1, null, { timeout: 15000 });
+  assert.deepEqual(await A.$$eval("#claude .pct", (e) => e.map((x) => x.textContent)), ["81%", "54%"]);
+  assert.deepEqual(await A.$$eval("#codex .pct", (e) => e.map((x) => x.textContent)), ["98%"]);
+  if (process.env.SHOT_DIR) await A.screenshot({ path: process.env.SHOT_DIR + "/link-dashboard.png" });
+
+  // ── Device B: just opens the link. No sign-in. ──
+  const B = await device();
+  await B.goto(link);
+  await B.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
+  assert.deepEqual(await B.$$eval("#claude .pct", (e) => e.map((x) => x.textContent)), ["81%", "54%"]);
+
+  // ── many devices at once -> one upstream check (shared cache + lock) ──
+  await new Promise((r) => setTimeout(r, 1700)); // let the cache expire
+  const before = count["/claude/usage"];
+  const k = link.split("k=")[1];
+  const rs = await Promise.all([1, 2, 3, 4, 5].map(() => api({ action: "usage", k }).then((r) => r.json())));
+  rs.forEach((r) => assert.equal(r.claude.status, "ok"));
+  assert.equal(count["/claude/usage"] - before, 1, "5 devices at once should cause 1 Claude check");
+
+  // ── 429 -> backoff: no more upstream calls for a while, last numbers kept ──
+  codex429 = true;
+  await new Promise((r) => setTimeout(r, 1700));
+  let r1 = await (await api({ action: "usage", k })).json();
+  const c429 = count["/codex/usage"];
+  await new Promise((r) => setTimeout(r, 1700));
+  let r2 = await (await api({ action: "usage", k })).json();
+  assert.equal(count["/codex/usage"], c429, "backed off after 429");
+  assert.equal(r2.codex.meters.length, 1); assert.match(r2.codex.message, /Too many/);
+  codex429 = false;
+
+  // ── Device C: has logins saved by the previous version -> moved into a new link automatically ──
+  const C = await device();
+  await C.goto(base + "/setup.html");
+  await C.evaluate(() => { localStorage.clear(); localStorage.setItem("uh.claude", JSON.stringify({ accessToken: "fake-legacy-access", refreshToken: "fake-legacy-refresh", expiresAt: Date.now() + 3600e3, scope: "user:profile user:inference" })); });
+  await C.goto(base + "/");
+  await C.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
+  assert.equal(await C.evaluate(() => localStorage.getItem("uh.claude")), null, "local login removed after moving it into the link");
+  assert.match(C.url(), /\?k=[A-Za-z0-9_-]{43}$/);
+
+  // ── nothing secret ever reaches a page, and the store only holds ciphertext ──
+  const all = responses.join("\n") + (await A.content()) + (await B.content()) + (await C.content());
+  for (const s of SECRETS) assert.ok(!all.includes(s), "leaked " + s);
+  for (const [, v] of L.MEM) for (const s of SECRETS) assert.ok(!v.data.includes(s), "stored in plaintext: " + s);
+  assert.equal(L.MEM.size, 2);
+
+  // ── sign out from one device signs out the link everywhere ──
+  await api({ action: "signout", k });
+  const st = await (await api({ action: "status", k })).json();
+  assert.deepEqual(st, { claude: false, codex: false });
+
+  for (const p of [A, B, C]) assert.deepEqual(p.errors, []);
   await browser.close(); site.close(); upstream.close();
-  console.log("e2e OK (" + calls.length + " upstream calls)");
+  console.log("e2e OK", JSON.stringify(count));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

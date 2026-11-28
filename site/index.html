@@ -4,6 +4,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Usage">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Usage</title>
 <style>
@@ -62,51 +63,55 @@ body{padding:calc(env(safe-area-inset-top) + 10px) max(10px,env(safe-area-inset-
  <div class="card" id="claude"><div class="head"><div class="name"><i style="background:var(--claude)"></i>Claude</div><div class="status"></div></div><div class="empty">Loading…</div></div>
  <div class="card" id="codex"><div class="head"><div class="name"><i style="background:var(--codex)"></i>Codex</div><div class="status"></div></div><div class="empty">Loading…</div></div>
 </div>
-<div id="foot"><span id="clock"></span><a href="/setup.html">Settings</a></div>
+<div id="foot"><span id="clock"></span><a href="/setup.html" id="settings">Settings</a></div>
 <script src="/app.js"></script>
 <script>
 (function(){
-var C=2*Math.PI*52,fmt=UH.fmt,esc=UH.esc;
-var last=UH.get("uh.last")||{claude:null,codex:null};
-var S={claude:{next:0,failures:0,busy:false,base:UH.POLL.claude,lastAttempt:0},codex:{next:0,failures:0,busy:false,base:UH.POLL.codex,lastAttempt:0}};
+var C=2*Math.PI*52,fmt=UH.fmt,esc=UH.esc,offset=0,offline=false,busy=false,lastForce=0;
+var last=UH.get("uh.last");
+function now(){return Date.now()+offset;}
+function setup(){return UH.withKey("/setup.html");}
 function color(p,accent){return p>=85?"var(--red)":p>=60?"var(--amber)":accent;}
-function gauge(m,accent,left){var used=Math.min(100,Math.max(0,m.usedPercent)),shown=left?100-used:used,p=Math.round(shown),off=C*(1-shown/100);
- var lm=m.resetsAt?Date.parse(m.resetsAt)-Date.now():null;
+function gauge(m,accent){var used=Math.min(100,Math.max(0,m.usedPercent)),shown=100-used,p=Math.round(shown),off=C*(1-shown/100);
+ var lm=m.resetsAt?Date.parse(m.resetsAt)-now():null;
  var r=m.resetsAt?(lm>0?'resets in <b data-reset="'+Date.parse(m.resetsAt)+'">'+fmt(lm)+'</b>':'resetting…'):'&nbsp;';
  return '<div class="gauge"><div class="ring"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="11"/>'+
   '<circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke="'+color(Math.round(used),accent)+'" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+off.toFixed(2)+'"/></svg>'+
-  '<div class="mid"><div class="pct">'+p+'<small>%</small></div><div class="lbl">'+esc(m.label)+(left?' left':' used')+'</div></div></div><div class="reset">'+r+'</div></div>';}
-function render(id,r,accent,left){var el=document.getElementById(id),st=el.querySelector(".status"),body;
- if(!r){body='<div class="empty">Checking…</div>';st.className="status";st.innerHTML="";}
+  '<div class="mid"><div class="pct">'+p+'<small>%</small></div><div class="lbl">'+esc(m.label)+' left</div></div></div><div class="reset">'+r+'</div></div>';}
+function cards(){var c=document.getElementById("cards");if(document.getElementById("claude"))return;
+ c.innerHTML='<div class="card" id="claude"><div class="head"><div class="name"><i style="background:var(--claude)"></i>Claude</div><div class="status"></div></div><div class="empty">Checking…</div></div>'+
+  '<div class="card" id="codex"><div class="head"><div class="name"><i style="background:var(--codex)"></i>Codex</div><div class="status"></div></div><div class="empty">Checking…</div></div>';}
+function render(id,r,accent){var el=document.getElementById(id),st=el.querySelector(".status"),body;
+ if(!r||r.status==="checking"&&!(r.meters||[]).length){body='<div class="empty">Checking…</div>';st.className="status";st.innerHTML="";}
  else{var cls=r.status==="ok"?"":(r.meters&&r.meters.length?"stale":"error");
-  st.className="status "+cls;st.innerHTML="<b></b><span>"+(r.okAt?(r.status==="ok"?"updated ":"last update ")+'<span data-age="'+r.okAt+'">'+fmt(Date.now()-r.okAt)+"</span> ago":(r.status==="signedout"?"not signed in":"no data yet"))+"</span>";
+  st.className="status "+cls;st.innerHTML="<b></b><span>"+(r.okAt?(r.status==="ok"?"updated ":"last update ")+'<span data-age="'+r.okAt+'">'+fmt(now()-r.okAt)+"</span> ago":(r.status==="signedout"?"not signed in":"no data yet"))+"</span>";
   var ms=(r.meters||[]).slice(0,2);
-  if(ms.length)body='<div class="rings">'+ms.map(function(m){return gauge(m,accent,left);}).join("")+'</div>';
-  else body='<div class="empty">'+(r.status==="signedout"?'Not signed in. <a href="/setup.html">Open Settings</a>':esc(r.message||"Checking…"))+'</div>';
-  if(ms.length&&r.status!=="ok"&&r.message&&!r.net)body+='<div class="note">'+esc(r.message)+(r.status==="signedout"?' <a href="/setup.html">Settings</a>':'')+'</div>';}
+  if(ms.length)body='<div class="rings">'+ms.map(function(m){return gauge(m,accent);}).join("")+'</div>';
+  else body='<div class="empty">'+(r.status==="signedout"?esc(r.message&&r.message!=="Not signed in."?r.message:"Not signed in.")+' <a href="'+setup()+'">Open Settings</a>':esc(r.message||"Checking…"))+'</div>';
+  if(ms.length&&r.status!=="ok"&&r.message&&!r.net)body+='<div class="note">'+esc(r.message)+'</div>';}
  var old=el.querySelector(".rings,.empty"),notes=el.querySelectorAll(".note"),i;for(i=0;i<notes.length;i++)notes[i].parentNode.removeChild(notes[i]);
  var tmp=document.createElement("div");tmp.innerHTML=body;if(old)old.parentNode.removeChild(old);while(tmp.firstChild)el.appendChild(tmp.firstChild);}
-function welcome(){var c=document.getElementById("cards");
- c.innerHTML='<div class="card"><div class="welcome"><b>Welcome</b>Sign in to Claude and ChatGPT to see your limits here.<a href="/setup.html">Open Settings</a></div></div>';}
-function draw(){if(!UH.signedIn("claude")&&!UH.signedIn("codex")){welcome();return;}
- render("claude",last.claude,"var(--claude)",true);render("codex",last.codex,"var(--codex)",true);}
-function tick(){var t=Date.now(),i,a=document.querySelectorAll("[data-reset]");for(i=0;i<a.length;i++)a[i].textContent=fmt(+a[i].getAttribute("data-reset")-t);
+function welcome(msg){document.getElementById("cards").innerHTML='<div class="card"><div class="welcome"><b>Welcome</b>'+esc(msg)+'<a href="'+setup()+'">Open Settings</a></div></div>';}
+function draw(){document.getElementById("settings").href=setup();
+ if(!UH.key()){welcome("Open Settings to create your link and sign in to Claude and ChatGPT.");return;}
+ if(last&&last.claude&&last.codex&&last.claude.status==="signedout"&&last.codex.status==="signedout"&&!(last.claude.meters||[]).length){welcome("Sign in to Claude and ChatGPT to see your limits here.");return;}
+ cards();render("claude",last&&last.claude,"var(--claude)");render("codex",last&&last.codex,"var(--codex)");}
+function tick(){var t=now(),i,a=document.querySelectorAll("[data-reset]");for(i=0;i<a.length;i++)a[i].textContent=fmt(+a[i].getAttribute("data-reset")-t);
  a=document.querySelectorAll("[data-age]");for(i=0;i<a.length;i++)a[i].textContent=fmt(t-a[i].getAttribute("data-age"));
  var d=new Date();document.getElementById("clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- var off=(last.claude&&last.claude.net)||(last.codex&&last.codex.net),dn=document.getElementById("down");
- dn.style.display=off?"block":"none";if(off)dn.textContent="No internet right now - showing the last numbers. Retrying…";
+ var dn=document.getElementById("down");dn.style.display=offline?"block":"none";if(offline)dn.textContent="Can't reach the server right now - showing the last numbers. Retrying…";
  var hr=d.getHours();document.body.className=(hr>=23||hr<7)?"dim":"";}
-function runOne(svc){var s=S[svc];if(s.busy)return;s.busy=true;s.lastAttempt=Date.now();
- UH.check(svc).then(function(r){var now=Date.now(),prev=last[svc]||{};
-  if(r.status==="ok"){s.failures=0;s.next=now+s.base*1000;last[svc]={status:"ok",meters:r.meters,okAt:now};}
-  else{if(r.status==="signedout")s.next=now+60000;else{s.next=now+UH.backoff(s.base,s.failures,r.retryAfter,UH.POLL.maxBackoff)*1000;s.failures++;}
-   last[svc]={status:r.status,meters:prev.meters||[],okAt:prev.okAt||null,message:r.message,net:!!r.net};}
-  UH.set("uh.last",last);s.busy=false;draw();tick();});}
-function loop(){if(document.hidden)return;var now=Date.now();["claude","codex"].forEach(function(svc){if(now>=S[svc].next)runOne(svc);});}
-setInterval(loop,5000);setInterval(tick,1000);draw();tick();loop();
-document.addEventListener("visibilitychange",function(){if(!document.hidden){loop();checkVersion();}});
-document.getElementById("cards").addEventListener("click",function(e){if(e.target.tagName==="A")return;var now=Date.now();
- ["claude","codex"].forEach(function(svc){var s=S[svc];if(!s.failures&&now-s.lastAttempt>30000)s.next=now;});loop();});
+function poll(force){if(!UH.key()||busy||document.hidden)return;busy=true;
+ UH.api("usage",{force:!!force}).then(function(r){busy=false;
+  if(r.net||r.httpError===503||r.httpError===500||(r.httpError&&r.httpError>=502)){offline=true;}
+  else if(r.httpError){offline=false;welcome(r.error||"This link doesn't work. Open Settings.");return;}
+  else{offline=false;offset=r.now-Date.now();last={claude:r.claude,codex:r.codex};UH.set("uh.last",last);}
+  draw();tick();});}
+function start(){var k=UH.key();if(k&&location.search.indexOf("k="+k)<0){try{history.replaceState(null,"","/?k="+k);}catch(e){}}
+ draw();tick();poll(false);setInterval(function(){poll(false);},30000);setInterval(tick,1000);}
+UH.migrateLocal().then(start,start);
+document.addEventListener("visibilitychange",function(){if(!document.hidden){poll(false);checkVersion();}});
+document.getElementById("cards").addEventListener("click",function(e){if(e.target.tagName==="A")return;if(Date.now()-lastForce<30000)return;lastForce=Date.now();poll(true);});
 // new version published -> reload by itself
 function checkVersion(){fetch("/app-version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){if(j&&j.version&&j.version!==UH.VERSION)location.reload();},function(){});}
 setInterval(checkVersion,10*60*1000);
