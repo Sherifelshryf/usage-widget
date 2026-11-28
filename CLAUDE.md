@@ -1,8 +1,8 @@
 # Usage Hub — project notes
 
 Claude + Codex usage gauges on an always-on iPhone 6s (iOS 15.8.5, Safari 15). Nothing runs on the laptop.
-The user wants the dashboard in landscape, simple and visual (ring gauges). Claude shows "% used"
-(like Claude's /usage); Codex shows "% left" (like Codex's /status).
+The user wants the dashboard in landscape, simple and visual (ring gauges). Both Claude and Codex
+show "% left" (ring starts full and shrinks as you use it); the user asked for this.
 
 ## Current architecture (web app on Vercel)
 - `site/` is deployed to the Vercel project **usage-hub-phone** (team `sherifelshryfs-projects`,

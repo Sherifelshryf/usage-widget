@@ -89,7 +89,7 @@ function render(id,r,accent,left){var el=document.getElementById(id),st=el.query
 function welcome(){var c=document.getElementById("cards");
  c.innerHTML='<div class="card"><div class="welcome"><b>Welcome</b>Sign in to Claude and ChatGPT to see your limits here.<a href="/setup.html">Open Settings</a></div></div>';}
 function draw(){if(!UH.signedIn("claude")&&!UH.signedIn("codex")){welcome();return;}
- render("claude",last.claude,"var(--claude)",false);render("codex",last.codex,"var(--codex)",true);}
+ render("claude",last.claude,"var(--claude)",true);render("codex",last.codex,"var(--codex)",true);}
 function tick(){var t=Date.now(),i,a=document.querySelectorAll("[data-reset]");for(i=0;i<a.length;i++)a[i].textContent=fmt(+a[i].getAttribute("data-reset")-t);
  a=document.querySelectorAll("[data-age]");for(i=0;i<a.length;i++)a[i].textContent=fmt(t-a[i].getAttribute("data-age"));
  var d=new Date();document.getElementById("clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});

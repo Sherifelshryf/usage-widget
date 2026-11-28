@@ -90,7 +90,8 @@ async function main() {
   await page.goto(base + "/");
   await page.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
   const claudePcts = await page.$$eval("#claude .pct", (e) => e.map((x) => x.textContent));
-  assert.deepEqual(claudePcts, ["19%", "46%"]);
+  assert.deepEqual(claudePcts, ["81%", "54%"]);
+  assert.match(await page.textContent("#claude .lbl"), /5-hour left/);
   // codex first answered 429 -> shows backing off, not signed out
   const codexText = await page.textContent("#codex");
   assert.ok(/Too many checks|Checking/.test(codexText), codexText);
