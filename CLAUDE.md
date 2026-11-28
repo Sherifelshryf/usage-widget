@@ -16,6 +16,15 @@ show "% left" (ring starts full and shrinks as you use it); the user asked for t
   Codex 55 s) and shared by all devices; 429s back off server-side. Logins are never returned or logged.
 - `site/index.html` dashboard (polls every 30 s), `site/setup.html` link + sign-in, `site/app.js` shared.
   The previous version kept logins in the phone's browser; `UH.migrateLocal()` moves them into a link.
+- **Storage budget (important):** Vercel Blob Hobby = ~10k reads + ~2k writes/month, then the store is
+  suspended. `hub.js` keeps decrypted state in instance memory (re-read on cold start / hourly / `status`)
+  and writes ONLY when a login changes. Usage + Spotify results live in memory only. Never add per-poll
+  storage reads or writes; the e2e test asserts steady polling does zero storage operations.
+- **Spotify:** the user's own Spotify developer app (Client ID saved with the link), PKCE, redirect
+  `/spotify-callback.html`. `spotify_start` stores a 15-min encrypted pending record under `pending/`,
+  `spotify_finish` (no link key needed) exchanges the code and deletes it. Controls need Premium.
+- **Layouts** (per device, `uh.layout` in localStorage, picked in Settings): `usage` (default), `bar` (1),
+  `swipe` (2), `backdrop` (6), `pill` (8), `vinyl` (9). Mockups: claude.ai artifact "Spotify Layout Options".
 - The user said **do not use Supabase**. (An unused Supabase project "usage-hub" was created by mistake.)
 - Why not iSH: iOS pauses location updates on a stationary phone, so iSH (ish/) got frozen often.
   `ish/` and `scriptable/` are earlier approaches, kept for reference.

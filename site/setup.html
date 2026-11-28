@@ -29,6 +29,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 [hidden]{display:none!important}
 .toggle{display:flex;align-items:center;font-size:16px;gap:10px;cursor:pointer}
 .toggle input{width:22px;height:22px;margin:0}
+.layouts{display:flex;flex-direction:column;gap:12px;margin-top:10px}
 </style></head><body><div class="wrap">
 <h1>Settings</h1>
 
@@ -69,12 +70,35 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 <button class="btn secondary" id="copy" type="button" hidden>Copy report</button>
 <pre id="out"></pre></div>
 
+<div class="box"><h2>Spotify</h2><div class="st" id="st-spotify">Checking…</div>
+<div id="sp-setup">
+<ol><li>On any computer or phone, open <b>developer.spotify.com/dashboard</b> and log in with your Spotify account.</li>
+<li>Tap <b>Create app</b>. Name: <b>Usage Hub</b>. Description: anything.</li>
+<li>Redirect URI: paste this exactly, then tap <b>Add</b>:<div class="link" id="sp-redirect"></div><button class="btn secondary" id="copy-redirect" type="button">Copy redirect URI</button></li>
+<li>Tick <b>Web API</b>, accept the terms, tap <b>Save</b>.</li>
+<li>Open the app's <b>Settings</b>, copy the <b>Client ID</b> and paste it below.</li></ol>
+<input type="text" id="sp-client" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Spotify Client ID">
+</div>
+<button class="btn" id="sp-connect" type="button">Connect Spotify</button>
+<button class="btn secondary" id="sp-disconnect" type="button" hidden>Disconnect Spotify</button>
+<div class="flash" id="fl-spotify"></div>
+<p class="muted">Play, pause and skip need Spotify Premium. The screen works as a remote for whatever device is playing.</p></div>
+
 <div class="box"><h2>Display</h2>
-<label class="toggle"><input type="checkbox" id="dim"> Dim the screen at night (11 PM – 7 AM)</label>
-<p class="muted">Off by default. This setting is per device.</p></div>
+<p class="muted" style="margin-top:0">Screen layout (this device):</p>
+<div class="layouts" id="layouts">
+<label class="toggle"><input type="radio" name="layout" value="usage"> Usage only</label>
+<label class="toggle"><input type="radio" name="layout" value="bar"> 1 · Now-playing bar</label>
+<label class="toggle"><input type="radio" name="layout" value="swipe"> 2 · Swipe between usage and player</label>
+<label class="toggle"><input type="radio" name="layout" value="backdrop"> 6 · Album art behind the usage</label>
+<label class="toggle"><input type="radio" name="layout" value="pill"> 8 · Mini-player pill</label>
+<label class="toggle"><input type="radio" name="layout" value="vinyl"> 9 · Rings around the album</label>
+</div>
+<label class="toggle" style="margin-top:14px"><input type="checkbox" id="dim"> Dim the screen at night (11 PM – 7 AM)</label>
+<p class="muted">These settings are per device, so your iPhone and Android can look different.</p></div>
 
 <div class="box"><h2>Sign out</h2>
-<button class="btn secondary" id="signout" type="button">Remove both logins from this link</button>
+<button class="btn secondary" id="signout" type="button">Remove all logins from this link</button>
 <button class="btn secondary" id="forget" type="button">Forget this link on this device only</button>
 <div class="flash" id="fl-out"></div></div>
 </div>
@@ -89,9 +113,11 @@ function copyText(text,btn,label){function ok(){btn.textContent="Copied ✓";set
  function fb(){var t=document.createElement("textarea");t.value=text;t.setAttribute("readonly","");document.body.appendChild(t);t.select();t.setSelectionRange(0,text.length);
   var done=false;try{done=document.execCommand("copy");}catch(e){}document.body.removeChild(t);if(done)ok();else btn.textContent="Select the text and copy it";}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,fb);else fb();}
-function status(){UH.api("status").then(function(r){["claude","codex"].forEach(function(s){var el=$("st-"+s);
+function status(){UH.api("status").then(function(r){["claude","codex","spotify"].forEach(function(s){var el=$("st-"+s);
  if(r.error||r.net){el.className="st bad";el.textContent=r.error||"Can't reach the server";return;}
- el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?"Signed in ✓ (saved in your link)":"Not signed in";});});}
+ el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?(s==="spotify"?"Connected ✓ (saved in your link)":"Signed in ✓ (saved in your link)"):(s==="spotify"?"Not connected":"Not signed in");});
+ if(!r.error&&!r.net){$("sp-setup").hidden=!!r.spotify;$("sp-connect").textContent=r.spotify?"Reconnect Spotify":"Connect Spotify";$("sp-disconnect").hidden=!r.spotify;
+  if(r.spotifyClientId&&!$("sp-client").value)$("sp-client").value=r.spotifyClientId;}});}
 function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
 function show(){var k=UH.key();$("has-link").hidden=!k;$("no-link").hidden=!!k;$("signins").hidden=!k;
  if(k){$("link").textContent=UH.link(k);$("open-dash").href=UH.withKey("/");try{history.replaceState(null,"","/setup.html?k="+k);}catch(e){}status();prep("claude");prep("codex");}}
@@ -119,6 +145,16 @@ $("report").addEventListener("click",function(){var b=this;b.textContent="Checki
 $("copy").addEventListener("click",function(){copyText(report,this,"Copy report");});
 $("signout").addEventListener("click",function(){UH.api("signout").then(function(r){flash("fl-out",r.ok?"Both logins removed from this link.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
 $("forget").addEventListener("click",function(){UH.forgetKey();show();flash("fl-link","This device forgot the link. Your logins are still saved in the link itself.",true);});
+$("sp-redirect").textContent=location.protocol+"//"+location.host+"/spotify-callback.html";
+$("copy-redirect").addEventListener("click",function(){copyText($("sp-redirect").textContent,this,"Copy redirect URI");});
+$("sp-connect").addEventListener("click",function(){var b=this,id=$("sp-client").value.trim();
+ if($("sp-setup").hidden&&!id){$("sp-setup").hidden=false;flash("fl-spotify","Check the Client ID below, then tap Reconnect.",false);return;}
+ b.textContent="Opening Spotify…";
+ UH.api("spotify_start",{clientId:id}).then(function(r){if(r.ok&&r.url){location.href=r.url;return;}
+  flash("fl-spotify",r.error||"Couldn't start the Spotify sign-in.",false);b.textContent="Connect Spotify";});});
+$("sp-disconnect").addEventListener("click",function(){UH.api("spotify_disconnect").then(function(r){flash("fl-spotify",r.ok?"Spotify disconnected.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
+(function(){var cur=UH.get("uh.layout")||"usage",rs=document.getElementsByName("layout");
+ for(var i=0;i<rs.length;i++){rs[i].checked=rs[i].value===cur;rs[i].addEventListener("change",function(){UH.set("uh.layout",this.value);});}})();
 $("dim").checked=UH.get("uh.dim")===true;
 $("dim").addEventListener("change",function(){UH.set("uh.dim",this.checked?true:null);});
 $("ver").textContent="Usage Hub "+UH.VERSION;

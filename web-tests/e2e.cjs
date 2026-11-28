@@ -5,9 +5,10 @@ const http = require("http"), fs = require("fs"), path = require("path"), assert
 const { chromium } = require("playwright");
 const SITE = path.join(__dirname, "..", "site");
 const jwt = (o) => "h." + Buffer.from(JSON.stringify(o)).toString("base64url") + ".s";
-const SECRETS = ["fake-claude-access-one", "fake-claude-access-two", "fake-claude-refresh-one", "fake-claude-refresh-two", "fake-codex-refresh-one", "fake-legacy-access", "fake-legacy-refresh", "fake-account-nine"];
+const SECRETS = ["fake-spotify-access-1", "fake-spotify-refresh-1", "fake-spotify-access-2", "fake-claude-access-one", "fake-claude-access-two", "fake-claude-refresh-one", "fake-claude-refresh-two", "fake-codex-refresh-one", "fake-legacy-access", "fake-legacy-refresh", "fake-account-nine"];
 const count = {};
 let codex429 = false;
+const spotify = { calls: [], premium: true, playing: true };
 
 const upstream = http.createServer((req, res) => {
   let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
@@ -29,6 +30,31 @@ const upstream = http.createServer((req, res) => {
     if (req.url === "/codex/token") {
       const f = new URLSearchParams(body); assert.equal(f.get("code"), "CODEXCODE"); assert.equal(f.get("redirect_uri"), "http://localhost:1455/auth/callback");
       return send(200, { access_token: jwt({ exp: Date.now() / 1000 + 9e5 }), refresh_token: "fake-codex-refresh-one", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "fake-account-nine" } }) });
+    }
+    if (req.url === "/spotify/token") {
+      const f = new URLSearchParams(body);
+      spotify.calls.push("token:" + f.get("grant_type"));
+      if (f.get("grant_type") === "authorization_code") {
+        assert.equal(f.get("code"), "SPCODE"); assert.equal(f.get("client_id"), "0123456789abcdef0123456789abcdef");
+        assert.equal(require("crypto").createHash("sha256").update(f.get("code_verifier")).digest("base64url"), spotify.challenge);
+        assert.equal(f.get("redirect_uri"), spotify.redirect);
+        return send(200, { access_token: "fake-spotify-access-1", refresh_token: "fake-spotify-refresh-1", expires_in: 3600 });
+      }
+      return send(200, { access_token: "fake-spotify-access-2", expires_in: 3600 });
+    }
+    if (req.url.indexOf("/spotify/api/") === 0) {
+      assert.match(req.headers.authorization, /^Bearer fake-spotify-access-/);
+      const path = req.url.slice("/spotify/api".length).split("?")[0];
+      spotify.calls.push(req.method + " " + path);
+      if (req.method === "GET" && path === "/me/player") {
+        return send(200, { is_playing: spotify.playing, progress_ms: 61000, device: { name: "Laptop", type: "Computer", id: "dev-secret-id" },
+          item: { name: "Fake Song", duration_ms: 200000, artists: [{ name: "Fake Artist" }], album: { name: "Fake Album",
+            images: [{ url: spotify.image, width: 640, height: 640 }, { url: spotify.image, width: 300, height: 300 }] } } });
+      }
+      if (!spotify.premium) return send(403, { error: { status: 403, message: "Player command failed: Premium required", reason: "PREMIUM_REQUIRED" } });
+      if (path === "/me/player/pause") spotify.playing = false;
+      if (path === "/me/player/play") spotify.playing = true;
+      res.writeHead(204); return res.end();
     }
     if (req.url === "/codex/usage") {
       assert.equal(req.headers["chatgpt-account-id"], "fake-account-nine");
@@ -141,6 +167,63 @@ async function main() {
   assert.equal(await C.evaluate(() => localStorage.getItem("uh.claude")), null, "local login removed after moving it into the link");
   assert.match(C.url(), /\?k=[A-Za-z0-9_-]{43}$/);
 
+  // ── Spotify: connect, every layout, controls ──
+  spotify.image = base + "/icon.png";
+  spotify.redirect = base + "/spotify-callback.html";
+  await A.goto(base + "/setup.html");
+  await A.waitForSelector("#sp-connect");
+  assert.equal((await A.textContent("#sp-redirect")).trim(), spotify.redirect);
+  await A.fill("#sp-client", "0123456789abcdef0123456789abcdef");
+  let authUrl = null;
+  await A.route("https://accounts.spotify.com/**", (route) => { authUrl = new URL(route.request().url()); route.fulfill({ status: 200, body: "spotify" }); });
+  await A.click("#sp-connect");
+  await A.waitForFunction(() => location.host === "accounts.spotify.com");
+  assert.equal(authUrl.searchParams.get("redirect_uri"), spotify.redirect);
+  assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
+  assert.match(authUrl.searchParams.get("scope"), /user-modify-playback-state/);
+  spotify.challenge = authUrl.searchParams.get("code_challenge");
+  const spPending = [...L.MEM.keys()].filter((x) => x.startsWith("pending/"));
+  assert.equal(spPending.length, 1);
+  await A.goto(base + "/spotify-callback.html?code=SPCODE&state=" + authUrl.searchParams.get("state"));
+  await A.waitForSelector("h1.ok, h1.bad");
+  if (await A.$("h1.bad")) throw new Error("callback said: " + (await A.textContent("h1")) + " / " + (await A.textContent("#p")));
+  assert.match(await A.textContent("h1"), /Spotify connected/);
+  assert.equal(A.url(), base + "/spotify-callback.html", "code removed from the address bar");
+  assert.equal([...L.MEM.keys()].filter((x) => x.startsWith("pending/")).length, 0, "sign-in in progress deleted after use");
+  // using the same sign-in twice fails
+  const again = await (await api({ action: "spotify_finish", nonce: authUrl.searchParams.get("state"), code: "SPCODE" })).json();
+  assert.equal(again.ok, false);
+  await A.goto(base + "/setup.html");
+  await A.waitForFunction(() => /Connected/.test(document.getElementById("st-spotify").textContent));
+
+  const layouts = { bar: ".sp-bar .t1", swipe: ".big .t1", backdrop: ".sp-under .t1", pill: ".sp-pill b", vinyl: ".vinyl .side.right .t1" };
+  for (const l of Object.keys(layouts)) {
+    await A.evaluate((l) => localStorage.setItem("uh.layout", JSON.stringify(l)), l);
+    await A.goto(link);
+    await A.waitForFunction((sel) => { const e = document.querySelector(sel); return e && e.textContent === "Fake Song"; }, layouts[l], { timeout: 15000 });
+    if (l === "backdrop") assert.ok(await A.evaluate(() => document.body.classList.contains("has-art") && !!document.getElementById("bgimg").getAttribute("src")));
+    if (l === "vinyl") assert.ok((await A.$$eval("#vinyl-svg circle", (e) => e.length)) >= 5);
+    if (l === "swipe") { await A.evaluate(() => { const p = document.getElementById("pager"); p.scrollLeft = p.clientWidth; }); await A.waitForTimeout(300); }
+    if (process.env.SHOT_DIR) await A.screenshot({ path: process.env.SHOT_DIR + "/layout-" + l + ".png" });
+  }
+  // controls: pause works; without Premium a clear message
+  await A.click('.vinyl [data-cmd="toggle"]');
+  await A.waitForFunction(() => document.querySelector('[data-sp="toggle"]').getAttribute("aria-label") === "Play", null, { timeout: 5000 });
+  assert.ok(spotify.calls.indexOf("PUT /me/player/pause") >= 0);
+  spotify.premium = false;
+  await A.click('.vinyl [data-cmd="next"]');
+  await A.waitForFunction(() => /Premium/.test(document.getElementById("toast").textContent), null, { timeout: 5000 });
+  spotify.premium = true;
+  // Spotify polling doesn't use storage either
+  const s1 = Object.assign({}, L.MEM_STATS);
+  for (let i = 0; i < 6; i++) { await api({ action: "usage", k, spotify: true }); await new Promise((r) => setTimeout(r, 350)); }
+  assert.equal(L.MEM_STATS.puts - s1.puts, 0); assert.equal(L.MEM_STATS.gets - s1.gets, 0);
+  // "usage only" layout still looks like before
+  await A.evaluate(() => localStorage.setItem("uh.layout", JSON.stringify("usage")));
+  await A.goto(link);
+  await A.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2);
+  assert.equal(await A.$(".sp-bar, .sp-pill, .vinyl, .pager"), null);
+
   // ── nothing secret ever reaches a page, and the store only holds ciphertext ──
   const all = responses.join("\n") + (await A.content()) + (await B.content()) + (await C.content());
   for (const s of SECRETS) assert.ok(!all.includes(s), "leaked " + s);
@@ -150,7 +233,7 @@ async function main() {
   // ── sign out from one device signs out the link everywhere ──
   await api({ action: "signout", k });
   const st = await (await api({ action: "status", k })).json();
-  assert.deepEqual(st, { claude: false, codex: false });
+  assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null });
 
   for (const p of [A, B, C]) assert.deepEqual(p.errors, []);
   await browser.close(); site.close(); upstream.close();

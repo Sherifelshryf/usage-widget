@@ -265,6 +265,9 @@ function blobStore() {
         throw e;
       }
     },
+    async del(path) {
+      try { await blob.del(path); } catch (e) { /* already gone */ }
+    },
   };
 }
 // In-memory stand-in with the same conditional-write behaviour, for tests.
@@ -285,6 +288,7 @@ const memStore = {
     MEM.set(path, next);
     return next.etag;
   },
+  async del(path) { MEM.delete(path); },
 };
 let STORE = null;
 function store() { return STORE || (STORE = process.env.UH_TEST_STORE === "memory" ? memStore : blobStore()); }
@@ -295,6 +299,14 @@ async function load(h) {
   if (!r) return { state: {}, version: null };
   return { state: decrypt(h.key, r.data), version: r.etag };
 }
+// Short-lived records (e.g. a Spotify sign-in in progress), encrypted with their own key.
+async function putRecord(path, key, obj) { return store().put(path, encrypt(key, obj), null); }
+async function getRecord(path, key) {
+  const r = await store().get(path);
+  return r ? decrypt(key, r.data) : null;
+}
+async function delRecord(path) { return store().del(path); }
+
 // Returns the new version, or null if someone else wrote first.
 async function save(h, state, version) {
   return store().put(blobPath(h), encrypt(h.key, state), version);
@@ -312,5 +324,5 @@ async function update(h, fn) {
   throw new Error("busy, try again");
 }
 
-module.exports = { MEM, MEM_STATS, strongEtag, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
+module.exports = { MEM, MEM_STATS, strongEtag, putRecord, getRecord, delRecord, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
   parseClaudeUsage, parseCodexUsage, redactShape, errText, num };
