@@ -196,6 +196,18 @@ async function main() {
   await A.goto(base + "/setup.html");
   await A.waitForFunction(() => /Connected/.test(document.getElementById("st-spotify").textContent));
 
+  // layout picker: 6 preview pictures load; tapping one picks it
+  await A.waitForFunction(() => { const a = document.querySelectorAll("#layouts img"); return a.length === 6 && Array.prototype.every.call(a, (i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 15000 });
+  await A.click('#layouts input[value="pill"] + img');
+  assert.equal(await A.evaluate(() => JSON.parse(localStorage.getItem("uh.layout"))), "pill");
+  if (process.env.SHOT_DIR) {
+    await A.setViewportSize({ width: 375, height: 667 });
+    await A.evaluate(() => document.getElementById("layouts").scrollIntoView());
+    await A.waitForTimeout(300);
+    await A.screenshot({ path: process.env.SHOT_DIR + "/settings-layouts.png" });
+    await A.setViewportSize({ width: 667, height: 375 });
+  }
+
   const layouts = { bar: ".sp-bar .t1", swipe: ".big .t1", backdrop: ".sp-under .t1", pill: ".sp-pill b", vinyl: ".vinyl .side.right .t1" };
   for (const l of Object.keys(layouts)) {
     await A.evaluate((l) => localStorage.setItem("uh.layout", JSON.stringify(l)), l);
@@ -203,6 +215,7 @@ async function main() {
     await A.waitForFunction((sel) => { const e = document.querySelector(sel); return e && e.textContent === "Fake Song"; }, layouts[l], { timeout: 15000 });
     if (l === "backdrop") assert.ok(await A.evaluate(() => document.body.classList.contains("has-art") && !!document.getElementById("bgimg").getAttribute("src")));
     if (l === "vinyl") assert.ok((await A.$$eval("#vinyl-svg circle", (e) => e.length)) >= 5);
+    if (l === "pill") assert.deepEqual(await A.$$eval(".sp-pill [data-cmd]", (e) => e.map((b) => b.getAttribute("data-cmd"))), ["prev", "toggle", "next"]);
     if (l === "swipe") { await A.evaluate(() => { const p = document.getElementById("pager"); p.scrollLeft = p.clientWidth; }); await A.waitForTimeout(300); }
     if (process.env.SHOT_DIR) await A.screenshot({ path: process.env.SHOT_DIR + "/layout-" + l + ".png" });
   }

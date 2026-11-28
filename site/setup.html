@@ -29,7 +29,16 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 [hidden]{display:none!important}
 .toggle{display:flex;align-items:center;font-size:16px;gap:10px;cursor:pointer}
 .toggle input{width:22px;height:22px;margin:0}
-.layouts{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.layouts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.lay{display:flex;flex-direction:column;gap:6px;cursor:pointer;position:relative}
+.lay input{position:absolute;opacity:0;width:1px;height:1px}
+.lay img{display:block;width:100%;height:auto;border-radius:10px;border:3px solid transparent;background:#0b0d12}
+.lay span{font-size:14px;color:var(--muted)}
+.lay input:checked+img{border-color:var(--accent)}
+.lay input:checked~span{color:var(--fg);font-weight:600}
+.lay input:checked~span:after{content:" ✓";color:var(--accent)}
+.lay input:focus-visible+img{outline:2px solid var(--fg);outline-offset:2px}
+@media (max-width:360px){.layouts{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><div class="wrap">
 <h1>Settings</h1>
 
@@ -85,14 +94,14 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 <p class="muted">Play, pause and skip need Spotify Premium. The screen works as a remote for whatever device is playing.</p></div>
 
 <div class="box"><h2>Display</h2>
-<p class="muted" style="margin-top:0">Screen layout (this device):</p>
+<p class="muted" style="margin-top:0">Screen layout for this device. Tap one to use it:</p>
 <div class="layouts" id="layouts">
-<label class="toggle"><input type="radio" name="layout" value="usage"> Usage only</label>
-<label class="toggle"><input type="radio" name="layout" value="bar"> 1 · Now-playing bar</label>
-<label class="toggle"><input type="radio" name="layout" value="swipe"> 2 · Swipe between usage and player</label>
-<label class="toggle"><input type="radio" name="layout" value="backdrop"> 6 · Album art behind the usage</label>
-<label class="toggle"><input type="radio" name="layout" value="pill"> 8 · Mini-player pill</label>
-<label class="toggle"><input type="radio" name="layout" value="vinyl"> 9 · Rings around the album</label>
+<label class="lay"><input type="radio" name="layout" value="usage"><img src="/previews/usage.jpg" alt="Preview of the usage only layout" width="667" height="375" loading="lazy"><span>Usage only</span></label>
+<label class="lay"><input type="radio" name="layout" value="bar"><img src="/previews/bar.jpg" alt="Preview of the now-playing bar layout" width="667" height="375" loading="lazy"><span>1 · Now-playing bar</span></label>
+<label class="lay"><input type="radio" name="layout" value="swipe"><img src="/previews/swipe.jpg" alt="Preview of the swipe to the player layout" width="667" height="375" loading="lazy"><span>2 · Swipe to the player</span></label>
+<label class="lay"><input type="radio" name="layout" value="backdrop"><img src="/previews/backdrop.jpg" alt="Preview of the album art behind layout" width="667" height="375" loading="lazy"><span>6 · Album art behind</span></label>
+<label class="lay"><input type="radio" name="layout" value="pill"><img src="/previews/pill.jpg" alt="Preview of the mini-player pill layout" width="667" height="375" loading="lazy"><span>8 · Mini-player pill</span></label>
+<label class="lay"><input type="radio" name="layout" value="vinyl"><img src="/previews/vinyl.jpg" alt="Preview of the rings around the album layout" width="667" height="375" loading="lazy"><span>9 · Rings around the album</span></label>
 </div>
 <label class="toggle" style="margin-top:14px"><input type="checkbox" id="dim"> Dim the screen at night (11 PM – 7 AM)</label>
 <p class="muted">These settings are per device, so your iPhone and Android can look different.</p></div>

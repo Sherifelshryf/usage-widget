@@ -213,7 +213,7 @@ function build(){var l=layout(),a=document.getElementById("app"),h;
   '<div class="dots"><i class="on" id="dot0"></i><i id="dot1"></i></div>';
  else if(l==="backdrop")h=cardsHtml()+'<div class="sp-under" data-sp="box"><div class="txt"><div class="t1" data-sp="title"></div><div class="t2" data-sp="artist"></div></div>'+ctl()+'</div>';
  else if(l==="pill")h=cardsHtml()+'<div class="sp-pill" data-sp="pill">'+art()+'<div class="txt"><b data-sp="title"></b> <span class="t2" data-sp="artist"></span></div>'+
-  '<button class="cb play" data-cmd="toggle" aria-label="Play or pause" data-sp="toggle">'+ICON.play+'</button><button class="cb" data-cmd="next" aria-label="Next track">'+ICON.next+'</button></div>';
+  '<button class="cb" data-cmd="prev" aria-label="Previous track">'+ICON.prev+'</button><button class="cb play" data-cmd="toggle" aria-label="Play or pause" data-sp="toggle">'+ICON.play+'</button><button class="cb" data-cmd="next" aria-label="Next track">'+ICON.next+'</button></div>';
  else if(l==="vinyl")h='<div class="vinyl"><div class="side" id="vinyl-side"></div><div class="disc"><svg viewBox="0 0 310 310" id="vinyl-svg" aria-hidden="true"></svg>'+art()+'<div class="hole"></div></div>'+
   '<div class="side right"><div><div class="t1" data-sp="title"></div><div class="t2" data-sp="artist"></div></div><div class="prog"><i data-sp="prog"></i></div>'+ctl()+'</div></div>';
  else h=cardsHtml();

@@ -25,6 +25,8 @@ show "% left" (ring starts full and shrinks as you use it); the user asked for t
   `spotify_finish` (no link key needed) exchanges the code and deletes it. Controls need Premium.
 - **Layouts** (per device, `uh.layout` in localStorage, picked in Settings): `usage` (default), `bar` (1),
   `swipe` (2), `backdrop` (6), `pill` (8), `vinyl` (9). Mockups: claude.ai artifact "Spotify Layout Options".
+  Settings shows a preview picture of each: `site/previews/<layout>.jpg`, made by
+  `node web-tests/make-previews.cjs` (sample data + made-up cover). Re-run it after changing a layout.
 - The user said **do not use Supabase**. (An unused Supabase project "usage-hub" was created by mistake.)
 - Why not iSH: iOS pauses location updates on a stationary phone, so iSH (ish/) got frozen often.
   `ish/` and `scriptable/` are earlier approaches, kept for reference.

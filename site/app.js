@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   var UH = (window.UH = {});
-  UH.VERSION = "2.2.0";
+  UH.VERSION = "2.3.0";
 
   var CLAUDE = {
     clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
