@@ -115,8 +115,10 @@ with open(os.path.join(SITE, "vercel.json"), "w") as f:
     json.dump({"cleanUrls": False, "headers": [
         {"source": "/i", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
                                      {"key": "Cache-Control", "value": "no-store"}]},
-        {"source": "/(version.json|hub.py|app-version.json|api/(.*))", "headers": [{"key": "Cache-Control", "value": "no-store"}]},
-        {"source": "/(index.html|setup.html|app.js)?", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
+    ] + [{"source": src, "headers": [{"key": "Cache-Control", "value": "no-store"}]}
+         for src in ("/version.json", "/hub.py", "/app-version.json", "/api/:path*")] + [
+        {"source": src, "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
+        for src in ("/", "/index.html", "/setup.html", "/app.js")] + [
         {"source": "/hub.py", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"}]},
         {"source": "/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]}, f, indent=2)
 print("site built:", sorted(os.listdir(SITE)))

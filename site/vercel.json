@@ -15,7 +15,7 @@
       ]
     },
     {
-      "source": "/(version.json|hub.py|app-version.json|api/(.*))",
+      "source": "/version.json",
       "headers": [
         {
           "key": "Cache-Control",
@@ -24,7 +24,61 @@
       ]
     },
     {
-      "source": "/(index.html|setup.html|app.js)?",
+      "source": "/hub.py",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/app-version.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/setup.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/app.js",
       "headers": [
         {
           "key": "Cache-Control",

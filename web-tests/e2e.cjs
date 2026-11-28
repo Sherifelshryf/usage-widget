@@ -64,7 +64,7 @@ async function main() {
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/");
   await page.waitForSelector(".welcome");
-  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + "/web-welcome.png" : "/dev/null" });
+  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + "/web-welcome.png" });
 
   await page.goto(base + "/setup.html");
   await page.waitForFunction(() => document.getElementById("go-claude").getAttribute("aria-disabled") === "false" && document.getElementById("go-codex").getAttribute("aria-disabled") === "false");
