@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Usage</title>
 <style>
-:root{--bg:#0a0b0f;--card:#14161d;--track:#23262f;--fg:#f2f3f6;--muted:#8b90a0;--faint:#5d6272;
+:root{--bg:#0a0b0f;--card:#181b23;--track:#2e323d;--fg:#f4f5f8;--muted:#b0b6c4;--faint:#8a90a0;
 --claude:#e8875b;--codex:#5b9dff;--amber:#f2b33d;--red:#ff5a5f;--ok:#46c37b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -40,7 +40,7 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 #foot{display:flex;justify-content:space-between;font-size:12px;color:var(--faint);padding:0 6px;font-variant-numeric:tabular-nums}
 #foot a{color:var(--faint);text-decoration:none}
 #down{display:none;position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 14px);background:#2a1416;color:#ffc0c0;border-radius:14px;padding:12px 14px;font-size:14px;text-align:center;z-index:5}
-body.dim{filter:brightness(.4)}
+body.dim{filter:brightness(.55)}
 @media (orientation:landscape){
 body{padding:calc(env(safe-area-inset-top) + 10px) max(10px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px,env(safe-area-inset-left))}
 #cards{flex-direction:row}
@@ -100,7 +100,7 @@ function tick(){var t=now(),i,a=document.querySelectorAll("[data-reset]");for(i=
  a=document.querySelectorAll("[data-age]");for(i=0;i<a.length;i++)a[i].textContent=fmt(t-a[i].getAttribute("data-age"));
  var d=new Date();document.getElementById("clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
  var dn=document.getElementById("down");dn.style.display=offline?"block":"none";if(offline)dn.textContent="Can't reach the server right now - showing the last numbers. Retrying…";
- var hr=d.getHours();document.body.className=(hr>=23||hr<7)?"dim":"";}
+ var hr=d.getHours();document.body.className=(UH.get("uh.dim")===true&&(hr>=23||hr<7))?"dim":"";}
 function poll(force){if(!UH.key()||busy||document.hidden)return;busy=true;
  UH.api("usage",{force:!!force}).then(function(r){busy=false;
   if(r.net||r.httpError===503||r.httpError===500||(r.httpError&&r.httpError>=502)){offline=true;}
