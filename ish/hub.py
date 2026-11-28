@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 UA = "usage-hub/%s (iSH; iOS)" % VERSION
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("HUB_PORT", "1455"))  # 1455 = the address ChatGPT sign-in returns to
@@ -55,6 +55,8 @@ CODEX = {
     "usage_url": os.environ.get("HUB_CODEX_USAGE_URL", "https://chatgpt.com/backend-api/wham/usage"),
 }
 POLL = {"claude": 120, "codex": 60, "max_backoff": 900, "tick": 5}
+UPDATE_BASE = os.environ.get("HUB_UPDATE_URL", "https://usage-hub-phone.vercel.app").rstrip("/")
+UPDATE_EVERY = int(os.environ.get("HUB_UPDATE_EVERY", "600"))  # seconds
 
 
 # ───────────────────────────── pure helpers (tested) ─────────────────────────────
@@ -563,6 +565,101 @@ POLLER = Poller()
 PENDING = {}  # service -> {"verifier", "state", "at"}
 
 
+# ───────────────────────────── auto-update ─────────────────────────────
+
+UPDATE = {"lastCheck": None, "status": "not checked yet", "available": None}
+_update_lock = threading.Lock()
+
+
+def self_test():
+    """Quick checks a new version must pass before it replaces the running one."""
+    v, c = make_pkce()
+    assert len(v) == 64 and c
+    now = 1795900000000
+    r = parse_claude_usage({"five_hour": {"utilization": 34, "resets_at": "2099-01-01T00:00:00+00:00"}, "seven_day": None}, now)
+    assert r["meters"][0]["usedPercent"] == 34.0
+    r = parse_codex_usage({"rate_limit": {"primary_window": {"used_percent": 5, "limit_window_seconds": 18000, "reset_at": 4070908800}}}, now)
+    assert r["meters"][0]["label"] == "5-hour"
+    assert "<svg" in DASHBOARD_HTML or "gauge" in DASHBOARD_HTML
+    assert "<html" in page("t", "x") and "Usage Hub setup" in setup_page()
+    json.dumps(POLLER.state())
+    return True
+
+
+def check_for_update(apply=True):
+    """Fetch version.json; if a different version is published, download, verify, test, swap, restart."""
+    if not _update_lock.acquire(False):
+        return UPDATE["status"]
+    try:
+        UPDATE["lastCheck"] = int(time.time() * 1000)
+        res = http("GET", UPDATE_BASE + "/version.json?t=%d" % time.time(), timeout=20)
+        meta = res.get("json")
+        if res["status"] != 200 or not isinstance(meta, dict) or not meta.get("version") or not meta.get("sha256"):
+            UPDATE["status"] = "update check failed (%s)" % error_text(res)
+            return UPDATE["status"]
+        if meta["version"] == VERSION:
+            UPDATE["status"] = "up to date"
+            UPDATE["available"] = None
+            return UPDATE["status"]
+        UPDATE["available"] = meta["version"]
+        if not apply:
+            UPDATE["status"] = "version %s available" % meta["version"]
+            return UPDATE["status"]
+        req = urllib.request.Request(UPDATE_BASE + "/hub.py?v=" + urllib.parse.quote(meta["version"]), headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            code = r.read()
+        if hashlib.sha256(code).hexdigest() != meta["sha256"]:
+            UPDATE["status"] = "download of %s was damaged; will retry" % meta["version"]
+            return UPDATE["status"]
+        if ('VERSION = "%s"' % meta["version"]).encode() not in code:
+            UPDATE["status"] = "published file doesn't match its version; skipped"
+            return UPDATE["status"]
+        me = os.path.abspath(__file__)
+        new = me + ".new"
+        with open(new, "wb") as f:
+            f.write(code)
+        test = __import__("subprocess").run([sys.executable, new, "--selftest"], timeout=120,
+                                             stdout=__import__("subprocess").DEVNULL, stderr=__import__("subprocess").DEVNULL)
+        if test.returncode != 0:
+            os.remove(new)
+            UPDATE["status"] = "version %s failed its self-test; kept %s" % (meta["version"], VERSION)
+            return UPDATE["status"]
+        try:
+            os.replace(me, me + ".bak")
+        except OSError:
+            pass
+        os.replace(new, me)
+        UPDATE["status"] = "updated to %s, restarting" % meta["version"]
+        threading.Thread(target=_restart, daemon=True).start()
+        return UPDATE["status"]
+    except Exception as e:
+        UPDATE["status"] = "update check failed (%s)" % e.__class__.__name__
+        return UPDATE["status"]
+    finally:
+        _update_lock.release()
+
+
+def _restart():
+    time.sleep(1.5)  # let the current HTTP reply finish
+    try:
+        if SERVER[0] is not None:
+            SERVER[0].server_close()
+    except Exception:
+        pass
+    os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+
+
+def update_loop():
+    time.sleep(20)
+    while True:
+        if os.environ.get("HUB_NO_UPDATE") != "1":
+            check_for_update()
+        time.sleep(UPDATE_EVERY)
+
+
+SERVER = [None]
+
+
 # ───────────────────────────── pages ─────────────────────────────
 
 BASE_CSS = """
@@ -665,6 +762,7 @@ function tick(){var t=now(),i,a=document.querySelectorAll("[data-reset]");for(i=
 var lastKey="";
 function poll(){var x=new XMLHttpRequest();x.open("GET","/api/state?t="+Date.now());x.timeout=4000;
  x.onload=function(){try{S=JSON.parse(x.responseText);offset=S.now-Date.now();lastOk=Date.now();
+  if(window.V&&S.version&&S.version!==window.V){location.reload();return;}window.V=S.version;
   var key=JSON.stringify([S.claude,S.codex]);if(key!==lastKey){lastKey=key;render("claude",S.claude,"var(--claude)");render("codex",S.codex,"var(--codex)");}}catch(e){}tick();};
  x.onerror=x.ontimeout=function(){tick();};x.send();}
 setInterval(poll,5000);setInterval(tick,1000);poll();
@@ -764,6 +862,10 @@ autocorrect="off" spellcheck="false" placeholder="Paste the Claude code here"><b
     body += """<div class="box"><h2>3. Dashboard</h2><a class="btn" href="/">Open dashboard</a>
 <a class="btn secondary" href="/report">Test report (to send to Claude)</a>
 <p class="muted">Tip: in Safari tap Share → Add to Home Screen on the dashboard for a full-screen app.</p></div>"""
+    body += """<div class="box"><h2>Updates</h2><div>Version %s - %s</div>
+<p class="muted">Updates install by themselves (checked every %d minutes). The screen reloads on its own.</p>
+<form method="post" action="/update"><button class="btn secondary" type="submit">Check for updates now</button></form></div>""" % (
+        VERSION, html.escape(UPDATE["status"]), UPDATE_EVERY // 60)
     body += """<div class="box"><h2>Sign out</h2><form method="post" action="/logout"><button class="btn secondary" type="submit">
 Remove both logins from this phone</button></form></div><p class="muted">Usage Hub %s</p>""" % VERSION
     return page("Usage Hub setup", body)
@@ -772,7 +874,7 @@ Remove both logins from this phone</button></form></div><p class="muted">Usage H
 def report_text():
     st = POLLER.state()
     lines = ["Usage Hub %s report - %s" % (VERSION, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
-             "Python %s" % sys.version.split()[0], ""]
+             "Python %s, update status: %s" % (sys.version.split()[0], UPDATE["status"]), ""]
     for name, title in (("claude", "Claude"), ("codex", "Codex (ChatGPT)")):
         raw = POLLER.svc[name]["raw"] or {}
         lines.append("== %s ==" % title)
@@ -910,6 +1012,9 @@ class Handler(BaseHTTPRequestHandler):
             PENDING.pop("claude", None)
             POLLER.reset("claude")
             return self.send(200, setup_page("Claude signed in ✓"))
+        if path == "/update":
+            status = check_for_update()
+            return self.send(200, setup_page("Update: " + status, status.startswith("update check failed") or "failed" in status))
         if path == "/logout":
             store_set("claude", None)
             store_set("codex", None)
@@ -938,12 +1043,21 @@ def keep_alive():
 
 
 def main():
+    if "--selftest" in sys.argv:
+        sys.exit(0 if self_test() else 1)
     os.makedirs(DATA_DIR, exist_ok=True)
-    try:
-        srv = Server((HOST, PORT), Handler)
-    except OSError:
+    srv = None
+    for attempt in range(10):  # after a self-update the old socket may need a moment
+        try:
+            srv = Server((HOST, PORT), Handler)
+            break
+        except OSError:
+            time.sleep(1)
+    if srv is None:
         print("Usage Hub is already running. Open http://localhost:%d/ in Safari." % PORT)
         return
+    SERVER[0] = srv
+    threading.Thread(target=update_loop, daemon=True).start()
     if os.environ.get("HUB_NO_KEEPALIVE") != "1":
         threading.Thread(target=keep_alive, daemon=True).start()
     threading.Thread(target=POLLER.loop, daemon=True).start()

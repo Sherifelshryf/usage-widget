@@ -221,3 +221,61 @@ class EndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoUpdate(unittest.TestCase):
+    def test_running_hub_updates_itself_and_restarts(self):
+        import socket
+        import subprocess
+        import sys
+        work = tempfile.mkdtemp()
+        site = os.path.join(work, "site")
+        os.makedirs(site)
+        src = open(os.path.join(HERE, "..", "hub.py")).read()
+        cur = src.split('VERSION = "')[1].split('"')[0]
+        newer = src.replace('VERSION = "%s"' % cur, 'VERSION = "9.9.9"', 1).encode()
+        open(os.path.join(site, "hub.py"), "wb").write(newer)
+        json.dump({"version": "9.9.9", "sha256": hashlib.sha256(newer).hexdigest()}, open(os.path.join(site, "version.json"), "w"))
+        web = subprocess.Popen([sys.executable, "-m", "http.server", "0", "--bind", "127.0.0.1", "--directory", site],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        line = web.stdout.readline()
+        web_port = int(line.split("port ")[1].split()[0])
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); hub_port = s.getsockname()[1]; s.close()
+        installed = os.path.join(work, "hub.py")
+        open(installed, "w").write(src)
+        env = dict(os.environ, HUB_PORT=str(hub_port), HUB_DATA_DIR=os.path.join(work, "data"), HUB_NO_KEEPALIVE="1",
+                   HUB_UPDATE_URL="http://127.0.0.1:%d" % web_port, HUB_UPDATE_EVERY="3600")
+        hub = subprocess.Popen([sys.executable, installed], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        base = "http://127.0.0.1:%d" % hub_port
+        try:
+            def version():
+                try:
+                    return json.loads(urllib.request.urlopen(base + "/api/state", timeout=2).read())["version"]
+                except Exception:
+                    return None
+            for _ in range(50):
+                if version():
+                    break
+                time.sleep(0.2)
+            self.assertEqual(version(), cur)
+            # a damaged download must be refused
+            json.dump({"version": "9.9.9", "sha256": "0" * 64}, open(os.path.join(site, "version.json"), "w"))
+            body = urllib.request.urlopen(urllib.request.Request(base + "/update", data=b"", method="POST")).read().decode()
+            self.assertIn("damaged", body)
+            self.assertEqual(version(), cur)
+            # a good one is installed and the hub restarts as the new version
+            json.dump({"version": "9.9.9", "sha256": hashlib.sha256(newer).hexdigest()}, open(os.path.join(site, "version.json"), "w"))
+            body = urllib.request.urlopen(urllib.request.Request(base + "/update", data=b"", method="POST")).read().decode()
+            self.assertIn("updated to 9.9.9", body)
+            seen = None
+            for _ in range(60):
+                time.sleep(0.25)
+                seen = version()
+                if seen == "9.9.9":
+                    break
+            self.assertEqual(seen, "9.9.9")
+            self.assertEqual(open(installed, "rb").read(), newer)
+            self.assertTrue(os.path.exists(installed + ".bak"))
+        finally:
+            subprocess.run(["pkill", "-f", installed])
+            web.terminate()

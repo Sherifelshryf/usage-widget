@@ -14,7 +14,7 @@ src = open(os.path.join(HERE, "hub.py"), "rb").read()
 sha = hashlib.sha256(src).hexdigest()
 payload = "\n".join(textwrap.wrap(base64.b64encode(gzip.compress(src, 9, mtime=0)).decode(), 76))
 
-script = """# Usage Hub installer for iSH. Copy all of this, then in iSH type:  sh /dev/clipboard
+script = """# Usage Hub installer for iSH.  In iSH:  wget -qO- https://usage-hub-phone.vercel.app/i | sh
 echo "Installing Usage Hub... (first time takes a minute or two)"
 apk add -q python3 || {{ echo "Could not install Python. Check Wi-Fi and run the command again."; exit 1; }}
 mkdir -p ~/usage-hub && cd ~/usage-hub || exit 1

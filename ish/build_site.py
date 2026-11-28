@@ -19,6 +19,13 @@ version = [l for l in open(os.path.join(HERE, "hub.py")) if l.startswith("VERSIO
 os.makedirs(SITE, exist_ok=True)
 with open(os.path.join(SITE, "i"), "w") as f:
     f.write(install)
+# auto-update: running hubs poll version.json and download hub.py when the version changes
+import hashlib
+hub_bytes = open(os.path.join(HERE, "hub.py"), "rb").read()
+with open(os.path.join(SITE, "hub.py"), "wb") as f:
+    f.write(hub_bytes)
+with open(os.path.join(SITE, "version.json"), "w") as f:
+    json.dump({"version": version, "sha256": hashlib.sha256(hub_bytes).hexdigest()}, f)
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -57,7 +64,7 @@ code{font:600 14px ui-monospace,Menlo,monospace;background:var(--code);border:1p
 </ol>
 <span class="cmd" id="cmd">wget -qO- https://SITE/i | sh</span>
 <button class="btn" id="copy" type="button">Copy command</button>
-<p class="small" style="margin-top:10px">Wait until it says <b>Done</b> (first time: a minute or two). If iSH asks for your location, tap <b>Allow</b>: that keeps it running behind Safari. Running it again later updates it and keeps your sign-ins.</p>
+<p class="small" style="margin-top:10px">Wait until it says <b>Done</b> (first time: a minute or two). If iSH asks for your location, tap <b>Allow</b>: that keeps it running behind Safari. After this it updates itself automatically, and your sign-ins stay.</p>
 </div>
 
 <div class="card"><h2>2. Sign in</h2>
@@ -97,5 +104,7 @@ with open(os.path.join(SITE, "vercel.json"), "w") as f:
     json.dump({"cleanUrls": False, "headers": [
         {"source": "/i", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
                                      {"key": "Cache-Control", "value": "no-store"}]},
+        {"source": "/(version.json|hub.py)", "headers": [{"key": "Cache-Control", "value": "no-store"}]},
+        {"source": "/hub.py", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"}]},
         {"source": "/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]}, f, indent=2)
 print("site built:", sorted(os.listdir(SITE)))
