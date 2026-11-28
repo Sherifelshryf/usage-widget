@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 UA = "usage-hub/%s (iSH; iOS)" % VERSION
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("HUB_PORT", "1455"))  # 1455 = the address ChatGPT sign-in returns to
@@ -657,6 +657,41 @@ def update_loop():
         time.sleep(UPDATE_EVERY)
 
 
+SHORTCUT_PATH = os.environ.get("HUB_SHORTCUT_PATH", "/usr/local/bin/hub")
+SHORTCUT = """#!/bin/sh
+# Usage Hub shortcut (written by hub.py).  hub = start/restart,  hub stop,  hub log,  hub update
+HUB="$HOME/usage-hub/hub.py"
+case "$1" in
+  stop)   pkill -f usage-hub/hub.py && echo "Usage Hub stopped." || echo "Usage Hub was not running." ;;
+  log)    tail -n 40 "$HOME/usage-hub/hub.log" ;;
+  update) wget -q -O - https://usage-hub-phone.vercel.app/i | sh ;;
+  status) pgrep -f usage-hub/hub.py >/dev/null && echo "Usage Hub is running." || echo "Usage Hub is not running. Type: hub" ;;
+  *)      pkill -f usage-hub/hub.py 2>/dev/null; sleep 1
+          (nohup python3 "$HUB" >> "$HOME/usage-hub/hub.log" 2>&1 &)
+          sleep 2; echo "Usage Hub is running. Open the Usage icon (or Safari: localhost:1455)." ;;
+esac
+"""
+
+
+def install_shortcut():
+    """On iSH, keep a short 'hub' command available (start/restart, stop, log, update)."""
+    if not os.path.abspath(__file__).endswith(os.path.join("usage-hub", "hub.py")):
+        return  # only when installed by the installer
+    try:
+        try:
+            with open(SHORTCUT_PATH) as f:
+                if f.read() == SHORTCUT:
+                    return
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(SHORTCUT_PATH), exist_ok=True)
+        with open(SHORTCUT_PATH, "w") as f:
+            f.write(SHORTCUT)
+        os.chmod(SHORTCUT_PATH, 0o755)
+    except OSError:
+        pass
+
+
 SERVER = [None]
 
 
@@ -1058,6 +1093,7 @@ def main():
         return
     SERVER[0] = srv
     threading.Thread(target=update_loop, daemon=True).start()
+    install_shortcut()
     if os.environ.get("HUB_NO_KEEPALIVE") != "1":
         threading.Thread(target=keep_alive, daemon=True).start()
     threading.Thread(target=POLLER.loop, daemon=True).start()

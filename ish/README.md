@@ -14,7 +14,7 @@ Claude and Codex usage on an always-on iPhone 6s (iOS 15). Nothing runs on the l
 4. Safari → `localhost:1455/setup` → sign in to Claude and ChatGPT.
 5. Open the dashboard → Share → Add to Home Screen. Turn on Auto-Lock: Never and Guided Access.
 
-iSH starts the hub automatically whenever the iSH app is opened.
+iSH starts the hub automatically whenever the iSH app is opened. In iSH: `hub` (start/restart), `hub stop`, `hub status`, `hub log`, `hub update`.
 
 ## Develop
 - Tests: `python3 -m unittest discover -s ish/tests -v`
