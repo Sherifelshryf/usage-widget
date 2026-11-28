@@ -82,7 +82,7 @@ function cards(){var c=document.getElementById("cards");if(document.getElementBy
  c.innerHTML='<div class="card" id="claude"><div class="head"><div class="name"><i style="background:var(--claude)"></i>Claude</div><div class="status"></div></div><div class="empty">Checking…</div></div>'+
   '<div class="card" id="codex"><div class="head"><div class="name"><i style="background:var(--codex)"></i>Codex</div><div class="status"></div></div><div class="empty">Checking…</div></div>';}
 function render(id,r,accent){var el=document.getElementById(id),st=el.querySelector(".status"),body;
- if(!r||r.status==="checking"&&!(r.meters||[]).length){body='<div class="empty">Checking…</div>';st.className="status";st.innerHTML="";}
+ if(!r||r.status==="checking"&&!(r.meters||[]).length){body='<div class="empty">Checking…'+(r&&r.message?'<br><small>'+esc(r.message)+'</small>':'')+'</div>';st.className="status";st.innerHTML="";}
  else{var cls=r.status==="ok"?"":(r.meters&&r.meters.length?"stale":"error");
   st.className="status "+cls;st.innerHTML="<b></b><span>"+(r.okAt?(r.status==="ok"?"updated ":"last update ")+'<span data-age="'+r.okAt+'">'+fmt(now()-r.okAt)+"</span> ago":(r.status==="signedout"?"not signed in":"no data yet"))+"</span>";
   var ms=(r.meters||[]).slice(0,2);

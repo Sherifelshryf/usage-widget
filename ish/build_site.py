@@ -112,7 +112,7 @@ app_version = app_js.split('UH.VERSION = "')[1].split('"')[0]
 with open(os.path.join(SITE, "app-version.json"), "w") as f:
     json.dump({"version": app_version}, f)
 with open(os.path.join(SITE, "vercel.json"), "w") as f:
-    json.dump({"cleanUrls": False, "headers": [
+    json.dump({"cleanUrls": False, "functions": {"api/hub.js": {"maxDuration": 60}}, "headers": [
         {"source": "/i", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
                                      {"key": "Cache-Control", "value": "no-store"}]},
     ] + [{"source": src, "headers": [{"key": "Cache-Control", "value": "no-store"}]}

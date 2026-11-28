@@ -65,7 +65,13 @@ async function refreshOne(h, svc, force) {
   const v = await L.save(h, locked, cur.version);
   if (!v) return; // another device got there first
   const usedRefresh = rec.tokens.refreshToken;
-  const out = await L.checkService(svc, rec.tokens);
+  let out;
+  try {
+    out = await L.checkService(svc, rec.tokens);
+  } catch (e) {
+    console.error("[hub] check failed", svc, e && e.name, e && String(e.message).slice(0, 200));
+    out = { tokens: rec.tokens, result: { status: "error", message: "Server error while checking (" + (e && e.name) + ")" } };
+  }
   const r = out.result;
   await L.update(h, (state) => {
     const s = Object.assign({}, state[svc] || {});
@@ -113,12 +119,19 @@ async function handler(req, res) {
       return send(res, 200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens) });
     }
     if (b.action === "usage" || b.action === "report") {
+      const problems = {};
       for (const svc of SVCS) {
-        try { await refreshOne(h, svc, !!b.force || b.action === "report"); } catch (e) { /* show cached numbers */ }
+        try { await refreshOne(h, svc, !!b.force || b.action === "report"); }
+        catch (e) {
+          console.error("[hub] refresh failed", svc, e && e.name, e && String(e.message).slice(0, 200));
+          problems[svc] = "Server error: " + (e && e.name) + " " + (e && String(e.message).slice(0, 120));
+        }
       }
       const { state } = await L.load(h);
       const withShape = b.action === "report";
-      return send(res, 200, { now: Date.now(), claude: publicView(state.claude, withShape), codex: publicView(state.codex, withShape) });
+      const out = { now: Date.now(), claude: publicView(state.claude, withShape), codex: publicView(state.codex, withShape) };
+      for (const svc of SVCS) if (problems[svc] && !out[svc].message) out[svc].message = problems[svc];
+      return send(res, 200, out);
     }
     if (b.action === "signin" || b.action === "import") {
       const svc = b.svc;
@@ -145,7 +158,8 @@ async function handler(req, res) {
     }
     return send(res, 400, { error: "unknown action" });
   } catch (e) {
-    return send(res, 503, { error: "Server busy, retrying" });
+    console.error("[hub] request failed", b.action, e && e.name, e && String(e.message).slice(0, 200));
+    return send(res, 503, { error: "Server error (" + (e && e.name) + "), retrying" });
   }
 }
 

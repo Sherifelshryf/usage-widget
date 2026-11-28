@@ -1,5 +1,10 @@
 {
   "cleanUrls": false,
+  "functions": {
+    "api/hub.js": {
+      "maxDuration": 60
+    }
+  },
   "headers": [
     {
       "source": "/i",
