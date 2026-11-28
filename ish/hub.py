@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 UA = "usage-hub/%s (iSH; iOS)" % VERSION
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("HUB_PORT", "1455"))  # 1455 = the address ChatGPT sign-in returns to
@@ -737,18 +737,18 @@ function fmt(ms){if(ms==null||isNaN(ms))return"-";var s=Math.max(0,Math.floor(ms
  if(d>0)return d+"d "+h+"h";if(h>0)return h+"h "+(m<10?"0":"")+m+"m";if(m>0)return m+"m "+(s<10?"0":"")+s+"s";return s+"s";}
 function esc(t){return String(t).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
 function color(p,accent){return p>=85?"var(--red)":p>=60?"var(--amber)":accent;}
-function gauge(m,accent){var p=Math.round(m.usedPercent),off=C*(1-Math.min(100,Math.max(0,m.usedPercent))/100);
- var left=m.resetsAt?Date.parse(m.resetsAt)-now():null;
- var r=m.resetsAt?(left>0?'resets in <b data-reset="'+Date.parse(m.resetsAt)+'">'+fmt(left)+'</b>':'resetting…'):'&nbsp;';
+function gauge(m,accent,left){var used=Math.min(100,Math.max(0,m.usedPercent)),shown=left?100-used:used,p=Math.round(shown),off=C*(1-shown/100);
+ var left_ms=m.resetsAt?Date.parse(m.resetsAt)-now():null;
+ var r=m.resetsAt?(left_ms>0?'resets in <b data-reset="'+Date.parse(m.resetsAt)+'">'+fmt(left_ms)+'</b>':'resetting…'):'&nbsp;';
  return '<div class="gauge"><div class="ring"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="11"/>'+
-  '<circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke="'+color(p,accent)+'" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+off.toFixed(2)+'"/></svg>'+
-  '<div class="mid"><div class="pct">'+p+'<small>%</small></div><div class="lbl">'+esc(m.label)+'</div></div></div><div class="reset">'+r+'</div></div>';}
-function render(id,r,accent){var el=document.getElementById(id),st=el.querySelector(".status");
+  '<circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke="'+color(Math.round(used),accent)+'" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+off.toFixed(2)+'"/></svg>'+
+  '<div class="mid"><div class="pct">'+p+'<small>%</small></div><div class="lbl">'+esc(m.label)+(left?' left':' used')+'</div></div></div><div class="reset">'+r+'</div></div>';}
+function render(id,r,accent,left){var el=document.getElementById(id),st=el.querySelector(".status");
  var body;if(!r){body='<div class="empty">Checking…</div>';st.className="status";st.innerHTML="";}
  else{var cls=r.status==="ok"?"":(r.meters&&r.meters.length?"stale":"error");
   st.className="status "+cls;st.innerHTML="<b></b><span>"+(r.okAt?(r.status==="ok"?"updated ":"last update ")+'<span data-age="'+r.okAt+'">'+fmt(now()-r.okAt)+"</span> ago":(r.status==="signedout"?"not signed in":"no data yet"))+"</span>";
   var ms=(r.meters||[]).slice(0,2);
-  if(ms.length){body='<div class="rings">'+ms.map(function(m){return gauge(m,accent);}).join("")+'</div>';}
+  if(ms.length){body='<div class="rings">'+ms.map(function(m){return gauge(m,accent,left);}).join("")+'</div>';}
   else{body='<div class="empty">'+(r.status==="signedout"?'Not signed in. <a href="/setup">Open Settings</a>':esc(r.message||"Checking…"))+'</div>';}
   if(ms.length&&r.status!=="ok"&&r.message)body+='<div class="note">'+esc(r.message)+(r.status==="signedout"?' <a href="/setup">Settings</a>':'')+'</div>';}
  var old=el.querySelector(".rings,.empty");var tail=el.querySelectorAll(".note");for(var i=0;i<tail.length;i++)tail[i].parentNode.removeChild(tail[i]);
@@ -763,7 +763,7 @@ var lastKey="";
 function poll(){var x=new XMLHttpRequest();x.open("GET","/api/state?t="+Date.now());x.timeout=4000;
  x.onload=function(){try{S=JSON.parse(x.responseText);offset=S.now-Date.now();lastOk=Date.now();
   if(window.V&&S.version&&S.version!==window.V){location.reload();return;}window.V=S.version;
-  var key=JSON.stringify([S.claude,S.codex]);if(key!==lastKey){lastKey=key;render("claude",S.claude,"var(--claude)");render("codex",S.codex,"var(--codex)");}}catch(e){}tick();};
+  var key=JSON.stringify([S.claude,S.codex]);if(key!==lastKey){lastKey=key;render("claude",S.claude,"var(--claude)",false);render("codex",S.codex,"var(--codex)",true);}}catch(e){}tick();};
  x.onerror=x.ontimeout=function(){tick();};x.send();}
 setInterval(poll,5000);setInterval(tick,1000);poll();
 document.addEventListener("visibilitychange",function(){if(!document.hidden)poll();});
