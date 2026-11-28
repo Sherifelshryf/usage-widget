@@ -59,11 +59,14 @@ async function refreshOne(h, svc, force) {
   if (!rec.tokens) return;
   const c = rec.cache;
   const fresh = c && c.at && now - c.at < (force ? FORCE_MIN : TTL[svc]);
-  if (fresh || (rec.nextAt && now < rec.nextAt) || (rec.lock && rec.lock > now)) return;
+  if (fresh || (rec.nextAt && now < rec.nextAt) || (rec.lock && rec.lock > now)) {
+    if (!c) console.log("[hub] skip " + svc + " fresh=" + !!fresh + " nextAtIn=" + (rec.nextAt ? rec.nextAt - now : 0) + " lockIn=" + (rec.lock ? rec.lock - now : 0));
+    return;
+  }
   // take this service's lock so other devices reuse our result instead of calling again
   const locked = Object.assign({}, cur.state, { [svc]: Object.assign({}, rec, { lock: now + 25000 }) });
   const v = await L.save(h, locked, cur.version);
-  if (!v) return; // another device got there first
+  if (!v) { console.log("[hub] lock conflict " + svc + " version=" + String(cur.version).slice(0, 12)); return; } // another device got there first
   const usedRefresh = rec.tokens.refreshToken;
   let out;
   try {
