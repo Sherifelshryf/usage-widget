@@ -204,12 +204,12 @@ async function checkService(svc, tok) {
   };
   if (tokens.expiresAt && tokens.expiresAt - Date.now() < 5 * 60 * 1000 && tokens.refreshToken) {
     const e = await renew();
-    if (e && e.fatal) return { tokens: null, result: { status: "signedout", message: e.message + " Sign in again in Settings." } };
+    if (e && e.fatal) return { tokens: null, result: { status: "signedout", message: e.message + ". Sign in again in Settings." } };
   }
   let res = await usageCall(svc, tokens);
   if (res.status === 401 && tokens.refreshToken) {
     const e = await renew();
-    if (e) return { tokens: e.fatal ? null : tokens, result: e.fatal ? { status: "signedout", message: e.message + " Sign in again in Settings." } : { status: "error", message: e.message } };
+    if (e) return { tokens: e.fatal ? null : tokens, result: e.fatal ? { status: "signedout", message: e.message + ". Sign in again in Settings." } : { status: "error", message: e.message } };
     res = await usageCall(svc, tokens);
   }
   if (res.status === 200 && res.json) {
