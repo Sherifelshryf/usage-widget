@@ -269,13 +269,16 @@ function blobStore() {
 }
 // In-memory stand-in with the same conditional-write behaviour, for tests.
 const MEM = new Map();
+const MEM_STATS = { gets: 0, puts: 0 };
 const memStore = {
   async get(path) {
+    MEM_STATS.gets++;
     if (!MEM.has(path)) return null;
     const cur = MEM.get(path);
     return { data: cur.data, etag: strongEtag('W/"' + cur.etag + '"') }; // like Blob behind compression
   },
   async put(path, data, etag) {
+    MEM_STATS.puts++;
     const cur = MEM.get(path);
     if (etag ? !cur || '"' + cur.etag + '"' !== etag : !!cur) return null;
     const next = { data, etag: crypto.randomBytes(8).toString("hex") };
@@ -309,5 +312,5 @@ async function update(h, fn) {
   throw new Error("busy, try again");
 }
 
-module.exports = { MEM, strongEtag, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
+module.exports = { MEM, MEM_STATS, strongEtag, CLAUDE, CODEX, URLS, checkService, exchangeCode, tokensFrom, validKey, ids, encrypt, decrypt, load, save, update,
   parseClaudeUsage, parseCodexUsage, redactShape, errText, num };

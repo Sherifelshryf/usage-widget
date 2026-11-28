@@ -113,6 +113,14 @@ async function main() {
   rs.forEach((r) => assert.equal(r.claude.status, "ok"));
   assert.equal(count["/claude/usage"] - before, 1, "5 devices at once should cause 1 Claude check");
 
+  // ── storage budget: steady polling must not read or write storage ──
+  const s0 = Object.assign({}, L.MEM_STATS);
+  for (let i = 0; i < 10; i++) { await api({ action: "usage", k }); await new Promise((r) => setTimeout(r, 200)); }
+  await new Promise((r) => setTimeout(r, 1700));
+  for (let i = 0; i < 5; i++) await api({ action: "usage", k }); // fresh upstream checks, logins unchanged
+  assert.equal(L.MEM_STATS.puts - s0.puts, 0, "no storage writes while just checking");
+  assert.equal(L.MEM_STATS.gets - s0.gets, 0, "no storage reads while just checking");
+
   // ── 429 -> backoff: no more upstream calls for a while, last numbers kept ──
   codex429 = true;
   await new Promise((r) => setTimeout(r, 1700));
