@@ -1,70 +1,114 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Usage Hub for iPhone</title>
-<meta name="description" content="Claude and Codex usage gauges on an always-on iPhone. Runs entirely on the phone with iSH and Safari.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Usage">
 <meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Usage</title>
 <style>
-:root{--bg:#f4f5f8;--surface:#fff;--fg:#141821;--muted:#5b6475;--line:#dde1ea;--accent:#2f5bea;--ok:#1f8a4c;--code:#eef1f6}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0c10;--surface:#15171e;--fg:#eceef3;--muted:#99a0b0;--line:#272a34;--accent:#5b82ff;--ok:#4fd08a;--code:#0f1116;color-scheme:dark}}
+:root{--bg:#0a0b0f;--card:#14161d;--track:#23262f;--fg:#f2f3f6;--muted:#8b90a0;--faint:#5d6272;
+--claude:#e8875b;--codex:#5b9dff;--amber:#f2b33d;--red:#ff5a5f;--ok:#46c37b}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-.wrap{max-width:660px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left));display:flex;flex-direction:column}
-.wrap>*+*{margin-top:16px}
-h1{font-size:26px;margin:0}
-h2{font-size:17px;margin:0 0 8px}
-p{margin:0;color:var(--muted)}
-img{width:100%;max-width:100%;border-radius:14px;border:1px solid var(--line);display:block}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
-ol{margin:0;padding-left:22px}
-li+li{margin-top:6px}
-.cmd{display:block;width:100%;font:600 15px ui-monospace,Menlo,Consolas,monospace;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0 0;color:var(--fg);word-break:break-all;-webkit-user-select:all;user-select:all}
-.btn{-webkit-appearance:none;appearance:none;border:0;border-radius:12px;background:var(--accent);color:#fff;font:600 17px -apple-system,system-ui,sans-serif;padding:14px;width:100%;margin-top:10px;cursor:pointer}
-.btn.done{background:var(--ok)}
-code{font:600 14px ui-monospace,Menlo,monospace;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
-.small{font-size:13px}
-</style></head><body><div class="wrap">
-<h1>Usage Hub for iPhone</h1>
-<p>Round gauges for your Claude and Codex limits, updating on their own. Runs only on the iPhone: the free iSH app works in the background and Safari shows the screen. Nothing runs on a computer.</p>
-<img src="preview.jpg" alt="The dashboard with the phone on its side: two cards, Claude and Codex, each with a 5-hour and a weekly gauge and a reset countdown" width="667" height="375">
-
-<div class="card"><h2>1. Install or update</h2>
-<ol>
-<li>Install <b>iSH Shell</b> from the App Store (free).</li>
-<li>Open iSH, type this and press <b>return</b>:</li>
-</ol>
-<span class="cmd" id="cmd">wget -qO- https://SITE/i | sh</span>
-<button class="btn" id="copy" type="button">Copy command</button>
-<p class="small" style="margin-top:10px">Wait until it says <b>Done</b> (first time: a minute or two). If iSH asks for your location, tap <b>Allow</b>: that keeps it running behind Safari. After this it updates itself automatically, and your sign-ins stay.</p>
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column}
+#cards{flex:1;display:flex;flex-direction:column;min-height:0}
+.card{flex:1;background:var(--card);border-radius:22px;padding:14px 12px 12px;margin-bottom:12px;display:flex;flex-direction:column;min-height:0}
+.head{display:flex;align-items:center;justify-content:space-between;padding:0 6px}
+.name{font-size:20px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center}
+.name i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center}
+.status b{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px}
+.status.stale b{background:var(--amber)}.status.error b{background:var(--red)}
+.rings{flex:1;display:flex;align-items:center;justify-content:space-around;min-height:0}
+.gauge{display:flex;flex-direction:column;align-items:center;width:46%}
+.ring{position:relative;width:100%;max-width:150px}
+.ring svg{display:block;width:100%;height:auto;transform:rotate(-90deg)}
+.ring .trk{stroke:var(--track)}
+.ring .val{transition:stroke-dashoffset .8s ease,stroke .4s}
+.mid{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pct{font-size:34px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+.pct small{font-size:16px;font-weight:600;color:var(--muted);margin-left:1px}
+.lbl{font-size:13px;color:var(--muted);margin-top:4px}
+.reset{font-size:13px;color:var(--muted);margin-top:8px;font-variant-numeric:tabular-nums;text-align:center}
+.reset b{color:var(--fg);font-weight:600}
+.note{font-size:13px;color:#ff9b9b;text-align:center;padding:0 8px}
+.note a{color:#9bb5ff}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;text-align:center;padding:0 16px}
+.empty a{color:#9bb5ff}
+#foot{display:flex;justify-content:space-between;font-size:12px;color:var(--faint);padding:0 6px;font-variant-numeric:tabular-nums}
+#foot a{color:var(--faint);text-decoration:none}
+#down{display:none;position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 14px);background:#2a1416;color:#ffc0c0;border-radius:14px;padding:12px 14px;font-size:14px;text-align:center;z-index:5}
+body.dim{filter:brightness(.4)}
+@media (orientation:landscape){
+body{padding:calc(env(safe-area-inset-top) + 10px) max(10px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px,env(safe-area-inset-left))}
+#cards{flex-direction:row}
+.card{margin:0 5px 8px;padding:12px 6px 10px;border-radius:24px}
+.head{padding:0 10px}
+.name{font-size:19px}
+.gauge{width:49%}
+.ring{max-width:min(170px,calc(100vh - 150px))}
+.pct{font-size:38px}
+.lbl{font-size:13px}
+.reset{font-size:13px;margin-top:6px}
+#foot{padding:0 12px}
+}
+.welcome{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:16px;padding:20px}
+.welcome b{color:var(--fg);font-size:22px;margin-bottom:8px}
+.welcome a{display:inline-block;margin-top:16px;background:#4c7dff;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:12px}
+</style></head><body>
+<div id="down"></div>
+<div id="cards">
+ <div class="card" id="claude"><div class="head"><div class="name"><i style="background:var(--claude)"></i>Claude</div><div class="status"></div></div><div class="empty">Loading…</div></div>
+ <div class="card" id="codex"><div class="head"><div class="name"><i style="background:var(--codex)"></i>Codex</div><div class="status"></div></div><div class="empty">Loading…</div></div>
 </div>
-
-<div class="card"><h2>2. Sign in</h2>
-<ol>
-<li>Open <b>Safari</b> and go to <code>localhost:1455/setup</code></li>
-<li><b>Sign in to Claude</b> &rarr; Authorize &rarr; <b>Copy Code</b> &rarr; back to the setup tab &rarr; paste &rarr; <b>Save</b>.</li>
-<li><b>Sign in to ChatGPT</b> &rarr; you come back to the setup page by yourself.</li>
-</ol></div>
-
-<div class="card"><h2>3. Make it a screen</h2>
-<ol>
-<li>Tap <b>Open dashboard</b>, then Share &rarr; <b>Add to Home Screen</b>. Open it from the new icon.</li>
-<li>Settings &rarr; Display &amp; Brightness &rarr; <b>Auto-Lock: Never</b>.</li>
-<li>Control Center &rarr; turn <b>off</b> Portrait Orientation Lock, and stand the phone on its side.</li>
-<li>Optional: Settings &rarr; Accessibility &rarr; <b>Guided Access</b> to keep the phone on the dashboard.</li>
-</ol>
-<p class="small" style="margin-top:10px">If the screen says it can't reach the hub, open iSH once and go back.</p></div>
-
-<p class="small">Your sign-ins stay on your phone and are only sent to Anthropic and OpenAI. Checking your limits never uses them up. Version 0.3.2.</p>
-</div>
+<div id="foot"><span id="clock"></span><a href="/setup.html">Settings</a></div>
+<script src="/app.js"></script>
 <script>
 (function(){
- var host=location.host||"SITE",cmd="wget -qO- https://"+host+"/i | sh",el=document.getElementById("cmd"),b=document.getElementById("copy");
- el.textContent=cmd;
- function ok(){b.textContent="Copied \u2713";b.className="btn done";setTimeout(function(){b.textContent="Copy command";b.className="btn";},3000);}
- function fb(){var t=document.createElement("textarea");t.value=cmd;t.setAttribute("readonly","");t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);
-  t.select();t.setSelectionRange(0,cmd.length);var done=false;try{done=document.execCommand("copy");}catch(e){}document.body.removeChild(t);
-  if(done)ok();else b.textContent="Select the command above and copy it";}
- b.addEventListener("click",function(){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(cmd).then(ok,fb);}else fb();});
+var C=2*Math.PI*52,fmt=UH.fmt,esc=UH.esc;
+var last=UH.get("uh.last")||{claude:null,codex:null};
+var S={claude:{next:0,failures:0,busy:false,base:UH.POLL.claude,lastAttempt:0},codex:{next:0,failures:0,busy:false,base:UH.POLL.codex,lastAttempt:0}};
+function color(p,accent){return p>=85?"var(--red)":p>=60?"var(--amber)":accent;}
+function gauge(m,accent,left){var used=Math.min(100,Math.max(0,m.usedPercent)),shown=left?100-used:used,p=Math.round(shown),off=C*(1-shown/100);
+ var lm=m.resetsAt?Date.parse(m.resetsAt)-Date.now():null;
+ var r=m.resetsAt?(lm>0?'resets in <b data-reset="'+Date.parse(m.resetsAt)+'">'+fmt(lm)+'</b>':'resetting…'):'&nbsp;';
+ return '<div class="gauge"><div class="ring"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="11"/>'+
+  '<circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke="'+color(Math.round(used),accent)+'" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+off.toFixed(2)+'"/></svg>'+
+  '<div class="mid"><div class="pct">'+p+'<small>%</small></div><div class="lbl">'+esc(m.label)+(left?' left':' used')+'</div></div></div><div class="reset">'+r+'</div></div>';}
+function render(id,r,accent,left){var el=document.getElementById(id),st=el.querySelector(".status"),body;
+ if(!r){body='<div class="empty">Checking…</div>';st.className="status";st.innerHTML="";}
+ else{var cls=r.status==="ok"?"":(r.meters&&r.meters.length?"stale":"error");
+  st.className="status "+cls;st.innerHTML="<b></b><span>"+(r.okAt?(r.status==="ok"?"updated ":"last update ")+'<span data-age="'+r.okAt+'">'+fmt(Date.now()-r.okAt)+"</span> ago":(r.status==="signedout"?"not signed in":"no data yet"))+"</span>";
+  var ms=(r.meters||[]).slice(0,2);
+  if(ms.length)body='<div class="rings">'+ms.map(function(m){return gauge(m,accent,left);}).join("")+'</div>';
+  else body='<div class="empty">'+(r.status==="signedout"?'Not signed in. <a href="/setup.html">Open Settings</a>':esc(r.message||"Checking…"))+'</div>';
+  if(ms.length&&r.status!=="ok"&&r.message&&!r.net)body+='<div class="note">'+esc(r.message)+(r.status==="signedout"?' <a href="/setup.html">Settings</a>':'')+'</div>';}
+ var old=el.querySelector(".rings,.empty"),notes=el.querySelectorAll(".note"),i;for(i=0;i<notes.length;i++)notes[i].parentNode.removeChild(notes[i]);
+ var tmp=document.createElement("div");tmp.innerHTML=body;if(old)old.parentNode.removeChild(old);while(tmp.firstChild)el.appendChild(tmp.firstChild);}
+function welcome(){var c=document.getElementById("cards");
+ c.innerHTML='<div class="card"><div class="welcome"><b>Welcome</b>Sign in to Claude and ChatGPT to see your limits here.<a href="/setup.html">Open Settings</a></div></div>';}
+function draw(){if(!UH.signedIn("claude")&&!UH.signedIn("codex")){welcome();return;}
+ render("claude",last.claude,"var(--claude)",false);render("codex",last.codex,"var(--codex)",true);}
+function tick(){var t=Date.now(),i,a=document.querySelectorAll("[data-reset]");for(i=0;i<a.length;i++)a[i].textContent=fmt(+a[i].getAttribute("data-reset")-t);
+ a=document.querySelectorAll("[data-age]");for(i=0;i<a.length;i++)a[i].textContent=fmt(t-a[i].getAttribute("data-age"));
+ var d=new Date();document.getElementById("clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ var off=(last.claude&&last.claude.net)||(last.codex&&last.codex.net),dn=document.getElementById("down");
+ dn.style.display=off?"block":"none";if(off)dn.textContent="No internet right now - showing the last numbers. Retrying…";
+ var hr=d.getHours();document.body.className=(hr>=23||hr<7)?"dim":"";}
+function runOne(svc){var s=S[svc];if(s.busy)return;s.busy=true;s.lastAttempt=Date.now();
+ UH.check(svc).then(function(r){var now=Date.now(),prev=last[svc]||{};
+  if(r.status==="ok"){s.failures=0;s.next=now+s.base*1000;last[svc]={status:"ok",meters:r.meters,okAt:now};}
+  else{if(r.status==="signedout")s.next=now+60000;else{s.next=now+UH.backoff(s.base,s.failures,r.retryAfter,UH.POLL.maxBackoff)*1000;s.failures++;}
+   last[svc]={status:r.status,meters:prev.meters||[],okAt:prev.okAt||null,message:r.message,net:!!r.net};}
+  UH.set("uh.last",last);s.busy=false;draw();tick();});}
+function loop(){if(document.hidden)return;var now=Date.now();["claude","codex"].forEach(function(svc){if(now>=S[svc].next)runOne(svc);});}
+setInterval(loop,5000);setInterval(tick,1000);draw();tick();loop();
+document.addEventListener("visibilitychange",function(){if(!document.hidden){loop();checkVersion();}});
+document.getElementById("cards").addEventListener("click",function(e){if(e.target.tagName==="A")return;var now=Date.now();
+ ["claude","codex"].forEach(function(svc){var s=S[svc];if(!s.failures&&now-s.lastAttempt>30000)s.next=now;});loop();});
+// new version published -> reload by itself
+function checkVersion(){fetch("/app-version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){if(j&&j.version&&j.version!==UH.VERSION)location.reload();},function(){});}
+setInterval(checkVersion,10*60*1000);
 })();
-</script>
-</body></html>
+</script></body></html>

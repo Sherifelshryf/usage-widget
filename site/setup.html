@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Usage Settings</title>
+<style>
+:root{--bg:#0a0b0f;--card:#14161d;--fg:#f2f3f6;--muted:#8b90a0;--line:#262a35;--accent:#4c7dff;--ok:#46c37b;--bad:#ff7b7b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:calc(env(safe-area-inset-top) + 16px) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:24px;margin:0 0 14px}
+h2{font-size:18px;margin:0 0 6px}
+.box{background:var(--card);border-radius:16px;padding:16px;margin:0 0 14px}
+.st{font-size:14px;margin-bottom:8px}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
+ol{padding-left:20px;margin:6px 0 4px}li{margin:4px 0}
+.muted{color:var(--muted);font-size:14px;margin:8px 0 0}
+.btn{display:block;width:100%;text-align:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;padding:14px;border-radius:12px;border:0;font-size:17px;margin-top:10px;-webkit-appearance:none;cursor:pointer}
+.btn.secondary{background:#262a35}
+.btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
+input[type=text]{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--fg);margin-top:10px;-webkit-appearance:none}
+.flash{padding:12px 14px;border-radius:12px;margin:10px 0 0;font-size:15px;display:none}
+.flash.ok{display:block;background:#14301f;color:#9be3b0}.flash.err{display:block;background:#311717;color:#ffb0b0}
+pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;background:#0b0d12;padding:12px;border-radius:10px;margin:10px 0 0;display:none}
+code{font:600 14px ui-monospace,Menlo,monospace;background:#0b0d12;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+</style></head><body><div class="wrap">
+<h1>Settings</h1>
+
+<div class="box"><h2>1. Claude</h2><div class="st" id="st-claude"></div>
+<ol><li>Tap <b>Sign in to Claude</b>. Safari opens. Sign in and tap <b>Authorize</b>.</li>
+<li>Tap <b>Copy Code</b>, then come back to this app.</li><li>Paste the code below and tap <b>Save</b>.</li></ol>
+<a class="btn" id="go-claude" target="_blank" rel="noopener" aria-disabled="true">Sign in to Claude</a>
+<input type="text" id="in-claude" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the Claude code here">
+<button class="btn" id="save-claude" type="button">Save</button><div class="flash" id="fl-claude"></div></div>
+
+<div class="box"><h2>2. ChatGPT (Codex)</h2><div class="st" id="st-codex"></div>
+<ol><li>Tap <b>Sign in to ChatGPT</b>. Safari opens. Sign in.</li>
+<li>At the end Safari says it <b>can't connect to the server</b>. That's expected.</li>
+<li>Tap the address bar, then <b>Copy</b> the whole address. Come back to this app.</li>
+<li>Paste it below and tap <b>Save</b>.</li></ol>
+<a class="btn" id="go-codex" target="_blank" rel="noopener" aria-disabled="true">Sign in to ChatGPT</a>
+<input type="text" id="in-codex" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the address here (http://localhost:1455/…)">
+<button class="btn" id="save-codex" type="button">Save</button><div class="flash" id="fl-codex"></div></div>
+
+<div class="box"><h2>3. Dashboard</h2>
+<a class="btn" href="/">Open dashboard</a>
+<button class="btn secondary" id="report" type="button">Test report (to send to Claude)</button>
+<button class="btn secondary" id="copy" type="button" style="display:none">Copy report</button>
+<pre id="out"></pre>
+<p class="muted">Add this app to the Home Screen from Safari (Share → Add to Home Screen) and sign in from the icon: the icon keeps its own logins, separate from Safari.</p></div>
+
+<div class="box"><h2>Sign out</h2>
+<button class="btn secondary" id="signout" type="button">Remove both logins from this phone</button><div class="flash" id="fl-out"></div></div>
+<p class="muted" id="ver"></p>
+</div>
+<script src="/app.js"></script>
+<script>
+(function(){
+function $(id){return document.getElementById(id);}
+function status(){["claude","codex"].forEach(function(s){var el=$("st-"+s),on=UH.signedIn(s);el.className="st "+(on?"ok":"bad");el.textContent=on?"Signed in ✓":"Not signed in";});}
+function flash(id,msg,ok){var el=$(id);el.className="flash "+(ok?"ok":"err");el.textContent=msg;}
+function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
+["claude","codex"].forEach(function(svc){
+ prep(svc);
+ $("save-"+svc).addEventListener("click",function(){var b=this,v=$("in-"+svc).value;b.textContent="Saving…";
+  UH.finishSignIn(svc,v).then(function(){flash("fl-"+svc,(svc==="claude"?"Claude":"ChatGPT")+" signed in ✓ Open the dashboard.",true);$("in-"+svc).value="";status();prep(svc);},
+   function(e){flash("fl-"+svc,e.message||String(e),false);prep(svc);}).then(function(){b.textContent="Save";});});
+});
+var report="";
+$("report").addEventListener("click",function(){var b=this;b.textContent="Checking…";
+ Promise.all([UH.check("claude"),UH.check("codex")]).then(function(rs){
+  var lines=["Usage Hub app "+UH.VERSION+" report - "+new Date().toISOString(),navigator.userAgent,""];
+  [["Claude",rs[0]],["Codex (ChatGPT)",rs[1]]].forEach(function(x){var r=x[1];lines.push("== "+x[0]+" ==");
+   lines.push("Result: "+String(r.status).toUpperCase()+(r.message?" - "+r.message:""));
+   if(r.httpStatus!==undefined)lines.push("HTTP "+r.httpStatus);
+   if(r.tokenExpiresIn)lines.push("Login valid for "+Math.round(r.tokenExpiresIn/60000)+" min (renews automatically)");
+   (r.meters||[]).forEach(function(m){lines.push("  "+m.label+": "+Math.round(m.usedPercent)+"% used"+(m.resetsAt?", resets in "+UH.fmt(Date.parse(m.resetsAt)-Date.now()):""));});
+   if(r.extra&&Object.keys(r.extra).length)lines.push("Extra: "+JSON.stringify(r.extra));
+   if(r.shape)lines.push("Response shape (personal values hidden):\n"+JSON.stringify(r.shape,null,1));lines.push("");});
+  report=lines.join("\n");$("out").textContent=report;$("out").style.display="block";$("copy").style.display="block";b.textContent="Test report (to send to Claude)";});});
+$("copy").addEventListener("click",function(){var b=this;function ok(){b.textContent="Copied ✓";}
+ function fb(){var t=document.createElement("textarea");t.value=report;document.body.appendChild(t);t.select();t.setSelectionRange(0,report.length);
+  try{document.execCommand("copy");ok();}catch(e){b.textContent="Select the text and copy it";}document.body.removeChild(t);}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(report).then(ok,fb);else fb();});
+$("signout").addEventListener("click",function(){UH.signOut();status();prep("claude");prep("codex");flash("fl-out","Both logins removed from this phone.",true);});
+$("ver").textContent="Usage Hub "+UH.VERSION+" · logins are stored only on this phone";
+status();
+})();
+</script></body></html>

@@ -15,11 +15,20 @@
       ]
     },
     {
-      "source": "/(version.json|hub.py)",
+      "source": "/(version.json|hub.py|app-version.json|api/(.*))",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/(index.html|setup.html|app.js)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
         }
       ]
     },

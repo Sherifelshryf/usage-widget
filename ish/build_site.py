@@ -98,13 +98,25 @@ code{font:600 14px ui-monospace,Menlo,monospace;background:var(--code);border:1p
 </script>
 </body></html>
 """
-with open(os.path.join(SITE, "index.html"), "w") as f:
+with open(os.path.join(SITE, "install.html"), "w") as f:  # legacy iSH install page
     f.write(PAGE.replace("VERSION", version))
+# web app: icon + version file (the open dashboard reloads itself when this changes)
+import importlib.util
+spec = importlib.util.spec_from_file_location("hub_for_icon", os.path.join(HERE, "hub.py"))
+hub_mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hub_mod)
+with open(os.path.join(SITE, "icon.png"), "wb") as f:
+    f.write(hub_mod.icon_png())
+app_js = open(os.path.join(SITE, "app.js")).read()
+app_version = app_js.split('UH.VERSION = "')[1].split('"')[0]
+with open(os.path.join(SITE, "app-version.json"), "w") as f:
+    json.dump({"version": app_version}, f)
 with open(os.path.join(SITE, "vercel.json"), "w") as f:
     json.dump({"cleanUrls": False, "headers": [
         {"source": "/i", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
                                      {"key": "Cache-Control", "value": "no-store"}]},
-        {"source": "/(version.json|hub.py)", "headers": [{"key": "Cache-Control", "value": "no-store"}]},
+        {"source": "/(version.json|hub.py|app-version.json|api/(.*))", "headers": [{"key": "Cache-Control", "value": "no-store"}]},
+        {"source": "/(index.html|setup.html|app.js)?", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
         {"source": "/hub.py", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"}]},
         {"source": "/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]}, f, indent=2)
 print("site built:", sorted(os.listdir(SITE)))
