@@ -207,15 +207,20 @@ async function spotifySession(h) {
   if (sp.tokens.expiresAt - Date.now() > 60 * 1000) return sp;
   return renewSpotify(h, sp);
 }
-async function spotifyCall(h, method, path) {
+async function spotifyCall(h, method, path, body) {
   let sp = await spotifySession(h);
   if (!sp) return null;
-  let r = await S.api(sp.tokens.accessToken, method, path);
+  let r = await S.api(sp.tokens.accessToken, method, path, body);
   if (r.status === 401) {
     sp = await renewSpotify(h, sp);
-    r = await S.api(sp.tokens.accessToken, method, path);
+    r = await S.api(sp.tokens.accessToken, method, path, body);
   }
   return r;
+}
+async function spotifyScopes(h) {
+  const sp = (await getState(h, false)).state.spotify;
+  const t = sp && sp.tokens;
+  return { like: S.hasScope(t, "user-library-read") && S.hasScope(t, "user-library-modify"), recent: S.hasScope(t, "user-read-recently-played") };
 }
 function spotSlot(h) {
   let s = SPOT.get(h.id);
@@ -236,7 +241,21 @@ async function spotifyNow(h, force) {
         slot.nextAt = Date.now() + Math.min((r.retryAfter || 10) * 1000, 5 * 60 * 1000);
         return Object.assign({}, slot.cache || { connected: true }, { error: "Spotify asked us to slow down" });
       }
-      if (r.status === 200 || r.status === 204) return Object.assign({ connected: true, at: Date.now() }, S.parsePlayer(r));
+      if (r.status === 200 || r.status === 204) {
+        const out = Object.assign({ connected: true, at: Date.now() }, S.parsePlayer(r));
+        const sc = await spotifyScopes(h);
+        out.canLike = sc.like;
+        // liked? asked once per song, then remembered in memory
+        if (sc.like && out.track && out.track.uri) {
+          if (slot.likedUri !== out.track.uri) {
+            const c = await spotifyCall(h, "GET", "/me/library/contains?uris=" + encodeURIComponent(out.track.uri));
+            slot.likedUri = out.track.uri;
+            slot.liked = c && c.status === 200 && Array.isArray(c.json) ? !!c.json[0] : null;
+          }
+          out.liked = slot.liked;
+        }
+        return out;
+      }
       return Object.assign({ connected: true, playing: false, track: null }, slot.cache || {}, { error: S.errText(r) });
     } catch (e) {
       return { connected: !e.signedOut, error: String(e.message || e) };
@@ -276,7 +295,8 @@ async function handler(req, res) {
     if (b.action === "status") {
       const { state } = await getState(h, true);
       return done(200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens),
-        spotify: !!(state.spotify && state.spotify.tokens), spotifyClientId: (state.spotify && state.spotify.clientId) || null });
+        spotify: !!(state.spotify && state.spotify.tokens), spotifyClientId: (state.spotify && state.spotify.clientId) || null,
+        spotifyReconnect: !!(state.spotify && state.spotify.tokens && !S.hasScope(state.spotify.tokens, "user-library-modify")) });
     }
     if (b.action === "usage" || b.action === "report") {
       const problems = {};
@@ -326,17 +346,40 @@ async function handler(req, res) {
       return done(200, { ok: true, url: a.url });
     }
     if (b.action === "spotify_control") {
-      const c = S.CONTROL[b.cmd];
-      if (!c) return done(400, { error: "unknown command" });
+      const c = S.controlRequest(b);
+      if (typeof c === "string") return done(400, { error: c });
+      if (b.cmd === "like" && !(await spotifyScopes(h)).like) {
+        return done(200, { ok: false, reconnect: true, error: "Reconnect Spotify once in Settings to use likes." });
+      }
       let r;
-      try { r = await spotifyCall(h, c[0], c[1]); } catch (e) { return done(200, { ok: false, error: String(e.message || e) }); }
-      spotSlot(h).at = 0; // show the change on the next poll
+      try { r = await spotifyCall(h, c[0], c[1], c[2]); } catch (e) { return done(200, { ok: false, error: String(e.message || e) }); }
+      const slot = spotSlot(h);
+      slot.at = 0; // show the change on the next poll
       if (!r) return done(200, { ok: false, error: "Spotify isn't connected. Open Settings." });
-      if (r.status >= 200 && r.status < 300) return done(200, { ok: true });
+      if (r.status >= 200 && r.status < 300) {
+        if (b.cmd === "like") { slot.likedUri = b.uri; slot.liked = !!b.on; }
+        return done(200, { ok: true });
+      }
       const reason = r.json && r.json.error && r.json.error.reason;
       if (r.status === 403 && reason === "PREMIUM_REQUIRED") return done(200, { ok: false, error: "Play, pause and skip need Spotify Premium." });
       if (r.status === 404) return done(200, { ok: false, error: "No active Spotify device. Start playing on your phone, laptop or speaker first." });
       return done(200, { ok: false, error: S.errText(r) });
+    }
+    if (b.action === "spotify_lists") {
+      const sc = await spotifyScopes(h);
+      let d, q, rp;
+      try {
+        [d, q, rp] = await Promise.all([
+          spotifyCall(h, "GET", "/me/player/devices"),
+          spotifyCall(h, "GET", "/me/player/queue"),
+          sc.recent ? spotifyCall(h, "GET", "/me/player/recently-played?limit=20") : Promise.resolve(null),
+        ]);
+      } catch (e) { return done(200, { ok: false, error: String(e.message || e) }); }
+      if (!d) return done(200, { ok: false, error: "Spotify isn't connected. Open Settings." });
+      return done(200, { ok: true, canRecent: sc.recent,
+        devices: d.status === 200 ? S.parseDevices(d.json) : [],
+        queue: q && q.status === 200 ? S.parseQueue(q.json) : [],
+        recent: rp && rp.status === 200 ? S.parseRecent(rp.json) : [] });
     }
     if (b.action === "spotify_disconnect") {
       await writeState(h, (st) => { if (!st.spotify) return null; delete st.spotify; return st; });

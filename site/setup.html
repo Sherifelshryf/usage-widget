@@ -39,6 +39,11 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 .lay input:checked~span:after{content:" ✓";color:var(--accent)}
 .lay input:focus-visible+img{outline:2px solid var(--fg);outline-offset:2px}
 @media (max-width:360px){.layouts{grid-template-columns:minmax(0,1fr)}}
+h3{font-size:16px;margin:18px 0 6px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:6px}
+@media (max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}}
+.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.field select{font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--fg);-webkit-appearance:none;appearance:none}
 </style></head><body><div class="wrap">
 <h1>Settings</h1>
 
@@ -98,13 +103,28 @@ pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,mono
 <div class="layouts" id="layouts">
 <label class="lay"><input type="radio" name="layout" value="usage"><img src="/previews/usage.jpg" alt="Preview of the usage only layout" width="667" height="375" loading="lazy"><span>Usage only</span></label>
 <label class="lay"><input type="radio" name="layout" value="bar"><img src="/previews/bar.jpg" alt="Preview of the now-playing bar layout" width="667" height="375" loading="lazy"><span>1 · Now-playing bar</span></label>
-<label class="lay"><input type="radio" name="layout" value="swipe"><img src="/previews/swipe.jpg" alt="Preview of the swipe to the player layout" width="667" height="375" loading="lazy"><span>2 · Swipe to the player</span></label>
 <label class="lay"><input type="radio" name="layout" value="backdrop"><img src="/previews/backdrop.jpg" alt="Preview of the album art behind layout" width="667" height="375" loading="lazy"><span>6 · Album art behind</span></label>
 <label class="lay"><input type="radio" name="layout" value="pill"><img src="/previews/pill.jpg" alt="Preview of the mini-player pill layout" width="667" height="375" loading="lazy"><span>8 · Mini-player pill</span></label>
 <label class="lay"><input type="radio" name="layout" value="vinyl"><img src="/previews/vinyl.jpg" alt="Preview of the rings around the album layout" width="667" height="375" loading="lazy"><span>9 · Rings around the album</span></label>
 </div>
 <label class="toggle" style="margin-top:14px"><input type="checkbox" id="dim"> Dim the screen at night (11 PM – 7 AM)</label>
 <p class="muted">These settings are per device, so your iPhone and Android can look different.</p></div>
+
+<div class="box"><h2>Pages</h2>
+<p class="muted" style="margin-top:0">Swipe on the main screen to open a page, and swipe back to return. Double-tap jumps back to the last page you were on. Per device.</p>
+<div class="fields">
+<label class="field">Swipe down opens<select id="pos-up"></select></label>
+<label class="field">Swipe up opens<select id="pos-down"></select></label>
+<label class="field">Swipe right opens<select id="pos-left"></select></label>
+<label class="field">Swipe left opens<select id="pos-right"></select></label>
+<label class="field">Go back to the main screen after<select id="autoret"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="never">Never</option></select></label>
+</div>
+<h3>Clock page</h3>
+<p class="muted" style="margin-top:0">Tap the clock for a timer or stopwatch. Hold it to switch styles.</p>
+<div class="fields"><label class="field">Style<select id="clockstyle"><option value="digital">Digital</option><option value="analog">Analog</option><option value="flip">Flip</option></select></label></div>
+<label class="toggle" style="margin-top:12px"><input type="checkbox" id="clock24"> 24-hour clock</label>
+<label class="toggle" style="margin-top:12px"><input type="checkbox" id="nightclock"> Warm red clock at night (11 PM – 7 AM)</label>
+</div>
 
 <div class="box"><h2>Sign out</h2>
 <button class="btn secondary" id="signout" type="button">Remove all logins from this link</button>
@@ -126,7 +146,8 @@ function status(){UH.api("status").then(function(r){["claude","codex","spotify"]
  if(r.error||r.net){el.className="st bad";el.textContent=r.error||"Can't reach the server";return;}
  el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?(s==="spotify"?"Connected ✓ (saved in your link)":"Signed in ✓ (saved in your link)"):(s==="spotify"?"Not connected":"Not signed in");});
  if(!r.error&&!r.net){$("sp-setup").hidden=!!r.spotify;$("sp-connect").textContent=r.spotify?"Reconnect Spotify":"Connect Spotify";$("sp-disconnect").hidden=!r.spotify;
-  if(r.spotifyClientId&&!$("sp-client").value)$("sp-client").value=r.spotifyClientId;}});}
+  if(r.spotifyClientId&&!$("sp-client").value)$("sp-client").value=r.spotifyClientId;
+  if(r.spotifyReconnect)flash("fl-spotify","New: likes and recently played need one more Spotify permission. Tap Reconnect Spotify once.",true);}});}
 function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
 function show(){var k=UH.key();$("has-link").hidden=!k;$("no-link").hidden=!!k;$("signins").hidden=!k;
  if(k){$("link").textContent=UH.link(k);$("open-dash").href=UH.withKey("/");try{history.replaceState(null,"","/setup.html?k="+k);}catch(e){}status();prep("claude");prep("codex");}}
@@ -162,9 +183,21 @@ $("sp-connect").addEventListener("click",function(){var b=this,id=$("sp-client")
  UH.api("spotify_start",{clientId:id}).then(function(r){if(r.ok&&r.url){location.href=r.url;return;}
   flash("fl-spotify",r.error||"Couldn't start the Spotify sign-in.",false);b.textContent="Connect Spotify";});});
 $("sp-disconnect").addEventListener("click",function(){UH.api("spotify_disconnect").then(function(r){flash("fl-spotify",r.ok?"Spotify disconnected.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
-(function(){var cur=UH.get("uh.layout")||"usage",rs=document.getElementsByName("layout");
+(function(){var cur=UH.get("uh.layout")||"usage",rs=document.getElementsByName("layout");if(cur==="swipe")cur="usage";
  for(var i=0;i<rs.length;i++){rs[i].checked=rs[i].value===cur;rs[i].addEventListener("change",function(){UH.set("uh.layout",this.value);});}})();
 $("dim").checked=UH.get("uh.dim")===true;
+(function(){var names={"":"Nothing",clock:"Clock",spotify:"Spotify",antigravity:"Antigravity"},def={up:"clock",down:"spotify",left:"antigravity",right:""};
+ var saved=UH.get("uh.pages")||{},cur={};["up","down","left","right"].forEach(function(p){cur[p]=Object.prototype.hasOwnProperty.call(saved,p)?saved[p]:def[p];});
+ ["up","down","left","right"].forEach(function(p){var sel=$("pos-"+p);
+  sel.innerHTML=Object.keys(names).map(function(k){return '<option value="'+k+'"'+(cur[p]===k?" selected":"")+'>'+names[k]+'</option>';}).join("");
+  sel.addEventListener("change",function(){var v=this.value;
+   if(v)["up","down","left","right"].forEach(function(o){if(o!==p&&cur[o]===v){cur[o]="";$("pos-"+o).value="";}}); // one place per page
+   cur[p]=v;UH.set("uh.pages",cur);});});
+ var ar=UH.get("uh.autoReturn")||"60";$("autoret").value=ar;$("autoret").addEventListener("change",function(){UH.set("uh.autoReturn",this.value);});
+ var cs=UH.get("uh.clockStyle")||"digital";$("clockstyle").value=cs;$("clockstyle").addEventListener("change",function(){UH.set("uh.clockStyle",this.value);});
+ var c24=UH.get("uh.clock24");if(c24!==true&&c24!==false){try{c24=!new Intl.DateTimeFormat([],{hour:"numeric"}).resolvedOptions().hour12;}catch(e){c24=false;}}
+ $("clock24").checked=c24;$("clock24").addEventListener("change",function(){UH.set("uh.clock24",this.checked);});
+ $("nightclock").checked=UH.get("uh.nightClock")===true;$("nightclock").addEventListener("change",function(){UH.set("uh.nightClock",this.checked);});})();
 $("dim").addEventListener("change",function(){UH.set("uh.dim",this.checked?true:null);});
 $("ver").textContent="Usage Hub "+UH.VERSION;
 UH.migrateLocal().then(show,show);

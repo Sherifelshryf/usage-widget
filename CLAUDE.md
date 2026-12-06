@@ -27,6 +27,21 @@ show "% left" (ring starts full and shrinks as you use it); the user asked for t
   `swipe` (2), `backdrop` (6), `pill` (8), `vinyl` (9). Mockups: claude.ai artifact "Spotify Layout Options".
   Settings shows a preview picture of each: `site/previews/<layout>.jpg`, made by
   `node web-tests/make-previews.cjs` (sample data + made-up cover). Re-run it after changing a layout.
+- **Pages around the main screen** (per device, `uh.pages`, Settings → Pages): swipe down = page above
+  (default Clock), swipe up = page below (default Spotify), swipe right = page on the left (default Antigravity),
+  swipe left = page on the right (default none). The main screen stays as the user's layout. Double-tap jumps
+  to the last page; edge hint buttons; auto-return to main (`uh.autoReturn`, default 1 min); no swipes start
+  on `[data-noswipe]` (seek bar, volume, panels). Old layout 2 ("swipe") was replaced by the Spotify page.
+- **Clock page:** digital/analog/flip (`uh.clockStyle`, hold the clock to cycle), Hijri date, tap for
+  timer/stopwatch, optional warm red at night (`uh.nightClock`), 24-hour toggle (`uh.clock24`).
+- **Spotify page:** drag-to-seek, back 15 s, shuffle, repeat, like (`PUT/DELETE /me/library?uris=`), volume,
+  device picker (transfer), up next + recently played (tap to play). Feb 2026 Dev Mode rules: library endpoints
+  moved to `/me/library`; player endpoints still available. Likes/recent need the newer scopes; older logins
+  get a "Reconnect Spotify once" hint.
+- **Antigravity:** page exists but shows "not connected". Google says third-party reading of Antigravity
+  quota is not permitted and users report account suspensions for using Antigravity logins in outside tools.
+  Do NOT connect the user's Google account to it. Only a local helper on the laptop reading the IDE was found,
+  and the user wants nothing on the laptop; ask before building any data source.
 - The user said **do not use Supabase**. (An unused Supabase project "usage-hub" was created by mistake.)
 - Why not iSH: iOS pauses location updates on a stationary phone, so iSH (ish/) got frozen often.
   `ish/` and `scriptable/` are earlier approaches, kept for reference.

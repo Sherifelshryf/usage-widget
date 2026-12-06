@@ -8,7 +8,11 @@ const jwt = (o) => "h." + Buffer.from(JSON.stringify(o)).toString("base64url") +
 const SECRETS = ["fake-spotify-access-1", "fake-spotify-refresh-1", "fake-spotify-access-2", "fake-claude-access-one", "fake-claude-access-two", "fake-claude-refresh-one", "fake-claude-refresh-two", "fake-codex-refresh-one", "fake-legacy-access", "fake-legacy-refresh", "fake-account-nine"];
 const count = {};
 let codex429 = false;
-const spotify = { calls: [], premium: true, playing: true };
+const spotify = { calls: [], bodies: [], premium: true, playing: true, shuffle: false, repeat: "off", volume: 70, liked: false };
+const OLD_SCOPE = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
+const FULL_SCOPE = OLD_SCOPE + " user-library-read user-library-modify user-read-recently-played";
+const TRACK = "spotify:track:" + "a".repeat(22), RECENT = "spotify:track:" + "c".repeat(22);
+const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error("timed out waiting"); };
 
 const upstream = http.createServer((req, res) => {
   let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
@@ -38,22 +42,35 @@ const upstream = http.createServer((req, res) => {
         assert.equal(f.get("code"), "SPCODE"); assert.equal(f.get("client_id"), "0123456789abcdef0123456789abcdef");
         assert.equal(require("crypto").createHash("sha256").update(f.get("code_verifier")).digest("base64url"), spotify.challenge);
         assert.equal(f.get("redirect_uri"), spotify.redirect);
-        return send(200, { access_token: "fake-spotify-access-1", refresh_token: "fake-spotify-refresh-1", expires_in: 3600 });
+        return send(200, { access_token: "fake-spotify-access-1", refresh_token: "fake-spotify-refresh-1", expires_in: 3600, scope: spotify.grant });
       }
       return send(200, { access_token: "fake-spotify-access-2", expires_in: 3600 });
     }
     if (req.url.indexOf("/spotify/api/") === 0) {
       assert.match(req.headers.authorization, /^Bearer fake-spotify-access-/);
-      const path = req.url.slice("/spotify/api".length).split("?")[0];
-      spotify.calls.push(req.method + " " + path);
+      const full = req.url.slice("/spotify/api".length), path = full.split("?")[0], qs = new URLSearchParams(full.split("?")[1] || "");
+      spotify.calls.push(req.method + " " + path + (qs.toString() && path !== "/me/player" ? "?" + decodeURIComponent(qs.toString()) : ""));
+      if (body) spotify.bodies.push(JSON.parse(body));
       if (req.method === "GET" && path === "/me/player") {
-        return send(200, { is_playing: spotify.playing, progress_ms: 61000, device: { name: "Laptop", type: "Computer", id: "dev-secret-id" },
-          item: { name: "Fake Song", duration_ms: 200000, artists: [{ name: "Fake Artist" }], album: { name: "Fake Album",
+        return send(200, { is_playing: spotify.playing, progress_ms: 61000, shuffle_state: spotify.shuffle, repeat_state: spotify.repeat,
+          device: { name: "Laptop", type: "Computer", id: "laptopdevice0001", volume_percent: spotify.volume, supports_volume: true },
+          item: { name: "Fake Song", type: "track", uri: TRACK, duration_ms: 200000, artists: [{ name: "Fake Artist" }], album: { name: "Fake Album",
             images: [{ url: spotify.image, width: 640, height: 640 }, { url: spotify.image, width: 300, height: 300 }] } } });
       }
+      if (req.method === "GET" && path === "/me/library/contains") { assert.equal(qs.get("uris"), TRACK); return send(200, [spotify.liked]); }
+      if (req.method === "GET" && path === "/me/player/devices") return send(200, { devices: [
+        { id: "laptopdevice0001", name: "Laptop", type: "Computer", is_active: true }, { id: "phonedevice00002", name: "Android", type: "Smartphone", is_active: false }] });
+      if (req.method === "GET" && path === "/me/player/queue") return send(200, { queue: [
+        { name: "Next Song", uri: "spotify:track:" + "b".repeat(22), artists: [{ name: "Someone" }], album: { images: [{ url: spotify.image, width: 64 }] } }] });
+      if (req.method === "GET" && path === "/me/player/recently-played") return send(200, { items: [
+        { track: { name: "Old Song", uri: RECENT, artists: [{ name: "Earlier" }], album: { images: [] } } }] });
       if (!spotify.premium) return send(403, { error: { status: 403, message: "Player command failed: Premium required", reason: "PREMIUM_REQUIRED" } });
       if (path === "/me/player/pause") spotify.playing = false;
       if (path === "/me/player/play") spotify.playing = true;
+      if (path === "/me/player/shuffle") spotify.shuffle = qs.get("state") === "true";
+      if (path === "/me/player/repeat") spotify.repeat = qs.get("state");
+      if (path === "/me/player/volume") spotify.volume = +qs.get("volume_percent");
+      if (path === "/me/library") { assert.equal(qs.get("uris"), TRACK); spotify.liked = req.method === "PUT"; return send(200, {}); }
       res.writeHead(204); return res.end();
     }
     if (req.url === "/codex/usage") {
@@ -170,34 +187,50 @@ async function main() {
   // ── Spotify: connect, every layout, controls ──
   spotify.image = base + "/icon.png";
   spotify.redirect = base + "/spotify-callback.html";
-  await A.goto(base + "/setup.html");
-  await A.waitForSelector("#sp-connect");
-  assert.equal((await A.textContent("#sp-redirect")).trim(), spotify.redirect);
-  await A.fill("#sp-client", "0123456789abcdef0123456789abcdef");
   let authUrl = null;
   await A.route("https://accounts.spotify.com/**", (route) => { authUrl = new URL(route.request().url()); route.fulfill({ status: 200, body: "spotify" }); });
-  await A.click("#sp-connect");
-  await A.waitForFunction(() => location.host === "accounts.spotify.com");
-  assert.equal(authUrl.searchParams.get("redirect_uri"), spotify.redirect);
-  assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
-  assert.match(authUrl.searchParams.get("scope"), /user-modify-playback-state/);
-  spotify.challenge = authUrl.searchParams.get("code_challenge");
-  const spPending = [...L.MEM.keys()].filter((x) => x.startsWith("pending/"));
-  assert.equal(spPending.length, 1);
-  await A.goto(base + "/spotify-callback.html?code=SPCODE&state=" + authUrl.searchParams.get("state"));
-  await A.waitForSelector("h1.ok, h1.bad");
-  if (await A.$("h1.bad")) throw new Error("callback said: " + (await A.textContent("h1")) + " / " + (await A.textContent("#p")));
-  assert.match(await A.textContent("h1"), /Spotify connected/);
-  assert.equal(A.url(), base + "/spotify-callback.html", "code removed from the address bar");
-  assert.equal([...L.MEM.keys()].filter((x) => x.startsWith("pending/")).length, 0, "sign-in in progress deleted after use");
-  // using the same sign-in twice fails
-  const again = await (await api({ action: "spotify_finish", nonce: authUrl.searchParams.get("state"), code: "SPCODE" })).json();
-  assert.equal(again.ok, false);
-  await A.goto(base + "/setup.html");
-  await A.waitForFunction(() => /Connected/.test(document.getElementById("st-spotify").textContent));
+  async function connectSpotify(grant, reconnect) {
+    spotify.grant = grant;
+    await A.goto(base + "/setup.html");
+    await A.waitForSelector("#sp-connect");
+    assert.equal((await A.textContent("#sp-redirect")).trim(), spotify.redirect);
+    if (reconnect) await A.waitForFunction(() => document.getElementById("sp-client").value.length === 32 && /Reconnect/.test(document.getElementById("sp-connect").textContent));
+    else await A.fill("#sp-client", "0123456789abcdef0123456789abcdef");
+    await A.click("#sp-connect");
+    await A.waitForFunction(() => location.host === "accounts.spotify.com");
+    assert.equal(authUrl.searchParams.get("redirect_uri"), spotify.redirect);
+    assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
+    assert.match(authUrl.searchParams.get("scope"), /user-modify-playback-state/);
+    assert.match(authUrl.searchParams.get("scope"), /user-library-modify/);
+    assert.match(authUrl.searchParams.get("scope"), /user-read-recently-played/);
+    spotify.challenge = authUrl.searchParams.get("code_challenge");
+    assert.equal([...L.MEM.keys()].filter((x) => x.startsWith("pending/")).length, 1);
+    await A.goto(base + "/spotify-callback.html?code=SPCODE&state=" + authUrl.searchParams.get("state"));
+    await A.waitForSelector("h1.ok, h1.bad");
+    if (await A.$("h1.bad")) throw new Error("callback said: " + (await A.textContent("h1")) + " / " + (await A.textContent("#p")));
+    assert.match(await A.textContent("h1"), /Spotify connected/);
+    assert.equal(A.url(), base + "/spotify-callback.html", "code removed from the address bar");
+    assert.equal([...L.MEM.keys()].filter((x) => x.startsWith("pending/")).length, 0, "sign-in in progress deleted after use");
+    // using the same sign-in twice fails
+    const again = await (await api({ action: "spotify_finish", nonce: authUrl.searchParams.get("state"), code: "SPCODE" })).json();
+    assert.equal(again.ok, false);
+    await A.goto(base + "/setup.html");
+    await A.waitForFunction(() => /Connected/.test(document.getElementById("st-spotify").textContent));
+  }
+  // connected with only the older permissions: everything works except likes and recently played
+  await connectSpotify(OLD_SCOPE, false);
+  await A.waitForFunction(() => /Reconnect Spotify once/.test(document.getElementById("fl-spotify").textContent));
+  const noLike = await (await api({ action: "spotify_control", k, cmd: "like", uri: TRACK, on: true })).json();
+  assert.equal(noLike.ok, false); assert.equal(noLike.reconnect, true);
+  const oldLists = await (await api({ action: "spotify_lists", k })).json();
+  assert.equal(oldLists.canRecent, false); assert.equal(oldLists.devices.length, 2);
+  assert.ok(!spotify.calls.some((c) => c.indexOf("recently-played") >= 0), "no call that needs a missing permission");
+  // reconnect once with the new permissions
+  await connectSpotify(FULL_SCOPE, true);
+  assert.equal(await A.evaluate(() => /Reconnect Spotify once/.test(document.getElementById("fl-spotify").textContent)), false);
 
   // layout picker: 6 preview pictures load; tapping one picks it
-  await A.waitForFunction(() => { const a = document.querySelectorAll("#layouts img"); return a.length === 6 && Array.prototype.every.call(a, (i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 15000 });
+  await A.waitForFunction(() => { const a = document.querySelectorAll("#layouts img"); return a.length === 5 && Array.prototype.every.call(a, (i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 15000 });
   await A.click('#layouts input[value="pill"] + img');
   assert.equal(await A.evaluate(() => JSON.parse(localStorage.getItem("uh.layout"))), "pill");
   if (process.env.SHOT_DIR) {
@@ -208,7 +241,7 @@ async function main() {
     await A.setViewportSize({ width: 667, height: 375 });
   }
 
-  const layouts = { bar: ".sp-bar .t1", swipe: ".big .t1", backdrop: ".sp-under .t1", pill: ".sp-pill b", vinyl: ".vinyl .side.right .t1" };
+  const layouts = { bar: ".sp-bar .t1", backdrop: ".sp-under .t1", pill: ".sp-pill b", vinyl: ".vinyl .side.right .t1" };
   for (const l of Object.keys(layouts)) {
     await A.evaluate((l) => localStorage.setItem("uh.layout", JSON.stringify(l)), l);
     await A.goto(link);
@@ -216,7 +249,6 @@ async function main() {
     if (l === "backdrop") assert.ok(await A.evaluate(() => document.body.classList.contains("has-art") && !!document.getElementById("bgimg").getAttribute("src")));
     if (l === "vinyl") assert.ok((await A.$$eval("#vinyl-svg circle", (e) => e.length)) >= 5);
     if (l === "pill") assert.deepEqual(await A.$$eval(".sp-pill [data-cmd]", (e) => e.map((b) => b.getAttribute("data-cmd"))), ["prev", "toggle", "next"]);
-    if (l === "swipe") { await A.evaluate(() => { const p = document.getElementById("pager"); p.scrollLeft = p.clientWidth; }); await A.waitForTimeout(300); }
     if (process.env.SHOT_DIR) await A.screenshot({ path: process.env.SHOT_DIR + "/layout-" + l + ".png" });
   }
   // controls: pause works; without Premium a clear message
@@ -231,6 +263,119 @@ async function main() {
   const s1 = Object.assign({}, L.MEM_STATS);
   for (let i = 0; i < 6; i++) { await api({ action: "usage", k, spotify: true }); await new Promise((r) => setTimeout(r, 350)); }
   assert.equal(L.MEM_STATS.puts - s1.puts, 0); assert.equal(L.MEM_STATS.gets - s1.gets, 0);
+  // ── pages: swipe down = clock, swipe up = Spotify, swipe right = Antigravity ──
+  const T = await browser.newContext({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true });
+  const P = await T.newPage();
+  P.errors = []; P.on("pageerror", (e) => P.errors.push(e.message));
+  P.on("response", async (r) => { if (r.url().includes("/api/hub")) { try { responses.push(await r.text()); } catch (e) {} } });
+  async function touch(x1, y1, x2, y2, holdMs) {
+    await P.evaluate(async ([x1, y1, x2, y2, holdMs]) => {
+      const el = document.elementFromPoint(x1, y1) || document.body;
+      const mk = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+      const fire = (type, list, ch) => el.dispatchEvent(new TouchEvent(type, { touches: list, targetTouches: list, changedTouches: ch, bubbles: true, cancelable: true }));
+      fire("touchstart", [mk(x1, y1)], [mk(x1, y1)]);
+      if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
+      if (x1 !== x2 || y1 !== y2) { fire("touchmove", [mk((x1 + x2) / 2, (y1 + y2) / 2)], [mk((x1 + x2) / 2, (y1 + y2) / 2)]); fire("touchmove", [mk(x2, y2)], [mk(x2, y2)]); }
+      fire("touchend", [], [mk(x2, y2)]);
+    }, [x1, y1, x2, y2, holdMs || 0]);
+    await P.waitForTimeout(450);
+  }
+  const doubleTapAt = (x, y) => P.evaluate(async ([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    const mk = () => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    for (let i = 0; i < 2; i++) {
+      el.dispatchEvent(new TouchEvent("touchstart", { touches: [mk()], changedTouches: [mk()], bubbles: true, cancelable: true }));
+      el.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [mk()], bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  }, [x, y]);
+  const isOn = (pos) => P.evaluate((pos) => document.getElementById("pg-" + pos).classList.contains("on"), pos);
+  await P.goto(link);
+  await P.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
+  assert.deepEqual(await P.$$eval("#hints [data-go]", (e) => e.map((b) => b.getAttribute("data-go") + ":" + b.textContent)), ["up:Clock", "down:Spotify", "left:Antigravity"]);
+  // swipe down -> clock
+  await touch(333, 110, 333, 300);
+  assert.ok(await isOn("up"), "swipe down opens the clock");
+  await P.waitForFunction(() => /^\d{1,2}:\d{2}$/.test(document.querySelector('#pg-up [data-f="hm"]').textContent));
+  assert.match(await P.textContent("#pg-up .clk-hijri"), /AH/);
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-clock.png" });
+  const face = await P.locator("#pg-up .clk-face").boundingBox();
+  const fx = face.x + face.width / 2, fy = face.y + face.height / 2;
+  await touch(fx, fy, fx, fy, 700); // hold -> next style
+  await P.waitForSelector("#pg-up svg.an");
+  assert.equal(await P.evaluate(() => JSON.parse(localStorage.getItem("uh.clockStyle"))), "analog");
+  await touch(fx, fy, fx, fy, 700);
+  await P.waitForSelector('#pg-up .flip b[data-f="d3"]');
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-clock-flip.png" });
+  // tap -> timer / stopwatch
+  const face2 = await P.locator("#pg-up .clk-face").boundingBox();
+  await touch(face2.x + face2.width / 2, face2.y + face2.height / 2, face2.x + face2.width / 2, face2.y + face2.height / 2);
+  await P.waitForSelector("#pg-up .tools:not([hidden])");
+  await P.click('#pg-up [data-tool="stopwatch"]');
+  await P.click('#pg-up [data-tact="start"]');
+  await P.waitForTimeout(2200);
+  assert.match(await P.textContent("#pg-up .tdisp"), /^0:0[1-3]$/);
+  await P.click('#pg-up [data-tact="start"]');
+  assert.equal(await P.textContent('#pg-up [data-tact="start"]'), "Resume");
+  await P.click('#pg-up [data-tool="timer"]');
+  await P.click('#pg-up [data-preset="10"]');
+  assert.equal(await P.textContent("#pg-up .tdisp"), "10:00");
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-clock-tools.png" });
+  // swipe up -> back home
+  await touch(333, 330, 333, 60);
+  assert.ok(!(await isOn("up")), "swipe up returns home");
+  // swipe up -> Spotify page
+  await touch(333, 300, 333, 90);
+  assert.ok(await isOn("down"), "swipe up opens Spotify");
+  await P.waitForFunction(() => document.querySelector('#pg-down [data-sp="title"]').textContent === "Fake Song");
+  assert.equal(await P.getAttribute('#pg-down [data-sp="vol"]', "value") === null ? await P.$eval('#pg-down [data-sp="vol"]', (e) => e.value) : "70", "70");
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-spotify.png" });
+  spotify.calls.length = 0; spotify.bodies.length = 0;
+  const bar = await P.locator("#pg-down .seek").boundingBox();
+  await P.mouse.move(bar.x + bar.width * 0.5, bar.y + bar.height / 2); await P.mouse.down(); await P.mouse.up();
+  await waitFor(() => spotify.calls.some((c) => c.startsWith("PUT /me/player/seek")));
+  const seekPos = +spotify.calls.find((c) => c.startsWith("PUT /me/player/seek")).split("position_ms=")[1];
+  assert.ok(Math.abs(seekPos - 100000) < 6000, "seek to the middle: " + seekPos);
+  await P.click('#pg-down [data-cmd="shuffle"]'); await waitFor(() => spotify.calls.includes("PUT /me/player/shuffle?state=true"));
+  await P.click('#pg-down [data-cmd="repeat"]'); await waitFor(() => spotify.calls.includes("PUT /me/player/repeat?state=context"));
+  await P.click('#pg-down [data-cmd="back15"]'); await waitFor(() => spotify.calls.filter((c) => c.startsWith("PUT /me/player/seek")).length >= 2);
+  await P.click('#pg-down [data-cmd="like"]'); await waitFor(() => spotify.calls.includes("PUT /me/library?uris=" + TRACK));
+  assert.equal(await P.getAttribute('#pg-down [data-sp="like"]', "aria-pressed"), "true");
+  await P.$eval('#pg-down [data-sp="vol"]', (e) => { e.value = 40; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
+  await waitFor(() => spotify.calls.includes("PUT /me/player/volume?volume_percent=40"));
+  await P.click('#pg-down [data-panel="devices"]');
+  await P.waitForSelector('#pg-down [data-device="phonedevice00002"]');
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-spotify-devices.png" });
+  await P.click('#pg-down [data-device="phonedevice00002"]');
+  await waitFor(() => spotify.bodies.some((b) => b.device_ids && b.device_ids[0] === "phonedevice00002" && b.play === true));
+  await P.click('#pg-down [data-panel="queue"]');
+  await P.waitForFunction(() => /Next Song/.test(document.querySelector("#pg-down .panel").textContent) && /Old Song/.test(document.querySelector("#pg-down .panel").textContent));
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-spotify-queue.png" });
+  await P.click('#pg-down [data-play="' + RECENT + '"]');
+  await waitFor(() => spotify.bodies.some((b) => b.uris && b.uris[0] === RECENT));
+  // swipe down on the album art -> home
+  await touch(120, 90, 120, 320);
+  assert.ok(!(await isOn("down")), "swipe down returns home from Spotify");
+  // swipe right -> Antigravity, swipe left -> home
+  await touch(120, 190, 520, 190);
+  assert.ok(await isOn("left"), "swipe right opens Antigravity");
+  assert.match(await P.textContent("#pg-left"), /isn't connected/);
+  await touch(520, 190, 120, 190);
+  assert.ok(!(await isOn("left")));
+  // double-tap: back to the last page, and again back home
+  await doubleTapAt(160, 200); await P.waitForTimeout(450);
+  assert.ok(await isOn("left"), "double-tap opens the last page");
+  await doubleTapAt(333, 200); await P.waitForTimeout(450);
+  assert.ok(!(await isOn("left")), "double-tap again returns home");
+  // settings: each page lives in one place only
+  await P.goto(base + "/setup.html");
+  await P.waitForSelector("#pos-up");
+  assert.deepEqual(await P.$$eval("#pos-up, #pos-down, #pos-left, #pos-right", (e) => e.map((s) => s.value)), ["clock", "spotify", "antigravity", ""]);
+  await P.selectOption("#pos-right", "clock");
+  assert.deepEqual(await P.$$eval("#pos-up, #pos-down, #pos-left, #pos-right", (e) => e.map((s) => s.value)), ["", "spotify", "antigravity", "clock"]);
+  if (process.env.SHOT_DIR) { await P.setViewportSize({ width: 375, height: 667 }); await P.evaluate(() => document.getElementById("pos-up").scrollIntoView()); await P.screenshot({ path: process.env.SHOT_DIR + "/settings-pages.png" }); }
+  assert.deepEqual(P.errors, []);
+
   // "usage only" layout still looks like before
   await A.evaluate(() => localStorage.setItem("uh.layout", JSON.stringify("usage")));
   await A.goto(link);
@@ -246,7 +391,7 @@ async function main() {
   // ── sign out from one device signs out the link everywhere ──
   await api({ action: "signout", k });
   const st = await (await api({ action: "status", k })).json();
-  assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null });
+  assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null, spotifyReconnect: false });
 
   for (const p of [A, B, C]) assert.deepEqual(p.errors, []);
   await browser.close(); site.close(); upstream.close();

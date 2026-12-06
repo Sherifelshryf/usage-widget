@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const SITE = path.join(__dirname, "..", "site");
 const OUT = path.join(SITE, "previews");
 const COVER = fs.readFileSync(path.join(__dirname, "assets", "sample-cover.jpg"));
-const LAYOUTS = ["usage", "bar", "swipe", "backdrop", "pill", "vinyl"];
+const LAYOUTS = ["usage", "bar", "backdrop", "pill", "vinyl"];
 
 const now = Date.now();
 const iso = (ms) => new Date(now + ms).toISOString();
