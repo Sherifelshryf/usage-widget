@@ -13,10 +13,10 @@ const iso = (ms) => new Date(now + ms).toISOString();
 const sample = {
   now,
   claude: { status: "ok", okAt: now - 20000, meters: [
-    { key: "five_hour", label: "5-hour", usedPercent: 38, resetsAt: iso(2.3 * 3600e3) },
-    { key: "seven_day", label: "Weekly", usedPercent: 52, resetsAt: iso(2.1 * 86400e3) }] },
+    { key: "five_hour", label: "5-hour", usedPercent: 38, resetsAt: iso(2.3 * 3600e3), windowSec: 18000 },
+    { key: "seven_day", label: "Weekly", usedPercent: 52, resetsAt: iso(2.1 * 86400e3), windowSec: 604800 }] },
   codex: { status: "ok", okAt: now - 10000, meters: [
-    { key: "primary", label: "30-day", usedPercent: 6, resetsAt: iso(29 * 86400e3) }] },
+    { key: "primary", label: "30-day", usedPercent: 6, resetsAt: iso(29 * 86400e3), windowSec: 2592000 }] },
   spotify: { connected: true, playing: true, progressMs: 74000, at: now, device: { name: "Laptop", type: "Computer" },
     track: { name: "Song title", artists: "Artist", album: "Album", image: "/sample-cover.jpg", durationMs: 214000 } },
 };
@@ -37,9 +37,15 @@ async function main() {
   const browser = await chromium.launch();
   for (const l of LAYOUTS) {
     const page = await browser.newPage({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 1 });
+    // no outside calls (status pages): answer "all good"
+    await page.route(/^https:\/\//, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ status: { indicator: "none" }, incidents: [] }) }));
     await page.goto(base + "/setup.html");
-    await page.evaluate((l) => { localStorage.clear(); localStorage.setItem("uh.key", JSON.stringify("preview".repeat(7))); localStorage.setItem("uh.layout", JSON.stringify(l)); }, l);
+    await page.evaluate((l) => {
+      localStorage.clear(); localStorage.setItem("uh.key", JSON.stringify("preview".repeat(7)));
+      localStorage.setItem("uh.prefs", JSON.stringify({ layout: l })); localStorage.setItem("uh.seen", JSON.stringify("3.0"));
+    }, l);
     await page.goto(base + "/");
+    await page.addStyleTag({ content: "#hints{display:none!important}" }); // the start-up swipe hints
     await page.waitForFunction(() => document.querySelectorAll(".pct, .vinyl .v").length > 0);
     if (l !== "usage") await page.waitForFunction(() => { const e = document.querySelector('[data-sp="title"]'); return e && e.textContent === "Song title"; });
     if (l === "swipe") await page.evaluate(() => { const p = document.getElementById("pager"); p.scrollLeft = p.clientWidth; });

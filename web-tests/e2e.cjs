@@ -12,6 +12,24 @@ const spotify = { calls: [], bodies: [], premium: true, playing: true, shuffle: 
 const OLD_SCOPE = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
 const FULL_SCOPE = OLD_SCOPE + " user-library-read user-library-modify user-read-recently-played";
 const TRACK = "spotify:track:" + "a".repeat(22), RECENT = "spotify:track:" + "c".repeat(22);
+// Open-Meteo answer for a place 3 h ahead of UTC (hourly times are local, like the real API)
+function fakeWeather() {
+  const off = 10800, local = new Date(Date.now() + off * 1000), d0 = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const t = (ms) => new Date(ms).toISOString().slice(0, 16), hourly = { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] };
+  for (let i = 0; i < 144; i++) { hourly.time.push(t(d0 + i * 3600e3)); hourly.temperature_2m.push(15 + (i % 24) / 3); hourly.weather_code.push(i % 5 ? 2 : 61); hourly.precipitation_probability.push(i % 50); hourly.is_day.push(i % 24 >= 6 && i % 24 < 18 ? 1 : 0); }
+  const daily = { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_probability_max: [], sunrise: [], sunset: [] };
+  for (let i = 0; i < 6; i++) { const d = d0 + i * 864e5; daily.time.push(new Date(d).toISOString().slice(0, 10)); daily.weather_code.push(i % 2 ? 3 : 0); daily.temperature_2m_max.push(22 + i % 3); daily.temperature_2m_min.push(11); daily.precipitation_probability_max.push(i * 10); daily.sunrise.push(t(d + 6.4 * 3600e3)); daily.sunset.push(t(d + 17.2 * 3600e3)); }
+  return { timezone: "Asia/Riyadh", utc_offset_seconds: off, current: { temperature_2m: 19.4, apparent_temperature: 18, relative_humidity_2m: 31, weather_code: 2, is_day: 1, wind_speed_10m: 12 }, hourly, daily };
+}
+const statusBody = { claude: { status: { indicator: "none" }, incidents: [] }, openai: { status: { indicator: "none" }, incidents: [] } };
+const extHits = { weather: 0, status: 0 };
+async function fakeOutside(ctx) {
+  await ctx.route("https://status.claude.com/**", (r) => { extHits.status++; r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(statusBody.claude) }); });
+  await ctx.route("https://status.openai.com/**", (r) => { extHits.status++; r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(statusBody.openai) }); });
+  await ctx.route("https://api.open-meteo.com/**", (r) => { extHits.weather++; r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(fakeWeather()) }); });
+}
+const prefsOf = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("uh.prefs") || "{}"));
+const setPrefs = (p, o) => p.evaluate((o) => { const c = JSON.parse(localStorage.getItem("uh.prefs") || "{}"); Object.assign(c, o); localStorage.setItem("uh.prefs", JSON.stringify(c)); }, o);
 const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error("timed out waiting"); };
 
 const upstream = http.createServer((req, res) => {
@@ -89,7 +107,7 @@ async function main() {
   process.env.UH_TEST_TTL_MS = "1500";
   const hub = require(path.join(SITE, "api", "hub.js"));
   const L = require(path.join(SITE, "api", "_lib.js"));
-  const types = { ".html": "text/html", ".js": "application/javascript", ".json": "application/json", ".png": "image/png" };
+  const types = { ".html": "text/html", ".js": "application/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
   const site = http.createServer((req, res) => {
     const u = req.url.split("?")[0];
     if (u === "/api/hub") return hub(req, res);
@@ -107,8 +125,16 @@ async function main() {
 
   const browser = await chromium.launch();
   const responses = [];
-  const device = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2 });
+  const seen = () => { try { if (!localStorage.getItem("uh.seen")) localStorage.setItem("uh.seen", JSON.stringify("3.0")); } catch (e) {} }; // what's new: tested on its own
+  const openSetup = async (p, ...secs) => {
+    await p.goto(base + "/setup.html");
+    await p.waitForSelector("#signins:not([hidden])");
+    await p.evaluate((secs) => { document.querySelectorAll("details.acc").forEach((d) => (d.open = true)); secs.forEach((x) => { document.getElementById("sec-" + x).open = true; }); }, secs);
+  };
+  const device = async (opts) => {
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2 }, opts || {}));
+    await fakeOutside(ctx);
+    if (!opts || !opts.fresh) await ctx.addInitScript(seen);
     const page = await ctx.newPage();
     page.errors = []; page.on("pageerror", (e) => page.errors.push(e.message));
     page.on("response", async (r) => { if (r.url().includes("/api/hub")) { try { responses.push(await r.text()); } catch (e) {} } });
@@ -123,6 +149,7 @@ async function main() {
   await A.waitForSelector("#create");
   await A.click("#create");
   await A.waitForSelector("#has-link:not([hidden])");
+  await A.evaluate(() => document.querySelectorAll("details.acc").forEach((d) => (d.open = true)));
   const link = (await A.textContent("#link")).trim();
   assert.match(link, /\/\?k=[A-Za-z0-9_-]{43}$/);
   await A.waitForFunction(() => document.getElementById("go-claude").getAttribute("aria-disabled") === "false" && document.getElementById("go-codex").getAttribute("aria-disabled") === "false");
@@ -178,10 +205,20 @@ async function main() {
   // ── Device C: has logins saved by the previous version -> moved into a new link automatically ──
   const C = await device();
   await C.goto(base + "/setup.html");
-  await C.evaluate(() => { localStorage.clear(); localStorage.setItem("uh.claude", JSON.stringify({ accessToken: "fake-legacy-access", refreshToken: "fake-legacy-refresh", expiresAt: Date.now() + 3600e3, scope: "user:profile user:inference" })); });
+  await C.evaluate(() => {
+    localStorage.clear(); localStorage.setItem("uh.claude", JSON.stringify({ accessToken: "fake-legacy-access", refreshToken: "fake-legacy-refresh", expiresAt: Date.now() + 3600e3, scope: "user:profile user:inference" }));
+    // settings from 2.x, one key each
+    localStorage.setItem("uh.layout", JSON.stringify("swipe")); localStorage.setItem("uh.dim", "true"); localStorage.setItem("uh.clock24", "true");
+    localStorage.setItem("uh.pages", JSON.stringify({ up: "spotify", down: "clock", left: "", right: "antigravity" })); localStorage.setItem("uh.autoReturn", JSON.stringify("300"));
+  });
   await C.goto(base + "/");
   await C.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
   assert.equal(await C.evaluate(() => localStorage.getItem("uh.claude")), null, "local login removed after moving it into the link");
+  const cp = await prefsOf(C);
+  assert.equal(cp.layout, "usage"); assert.equal(cp.dimNight, true); assert.equal(cp.clock24, "24"); assert.equal(cp.autoReturn, "300");
+  assert.deepEqual(cp.pages, { up: "spotify", down: "clock", left: "", right: "antigravity" });
+  assert.deepEqual(await C.evaluate(() => ["uh.layout", "uh.dim", "uh.clock24", "uh.pages", "uh.autoReturn"].map((k) => localStorage.getItem(k))), [null, null, null, null, null], "old setting keys removed");
+  assert.deepEqual(await C.$$eval("#hints [data-go]", (e) => e.map((b) => b.getAttribute("data-go") + ":" + b.textContent)), ["up:Spotify", "down:Clock", "right:Antigravity"]);
   assert.match(C.url(), /\?k=[A-Za-z0-9_-]{43}$/);
 
   // ── Spotify: connect, every layout, controls ──
@@ -191,7 +228,7 @@ async function main() {
   await A.route("https://accounts.spotify.com/**", (route) => { authUrl = new URL(route.request().url()); route.fulfill({ status: 200, body: "spotify" }); });
   async function connectSpotify(grant, reconnect) {
     spotify.grant = grant;
-    await A.goto(base + "/setup.html");
+    await openSetup(A);
     await A.waitForSelector("#sp-connect");
     assert.equal((await A.textContent("#sp-redirect")).trim(), spotify.redirect);
     if (reconnect) await A.waitForFunction(() => document.getElementById("sp-client").value.length === 32 && /Reconnect/.test(document.getElementById("sp-connect").textContent));
@@ -229,10 +266,11 @@ async function main() {
   await connectSpotify(FULL_SCOPE, true);
   assert.equal(await A.evaluate(() => /Reconnect Spotify once/.test(document.getElementById("fl-spotify").textContent)), false);
 
-  // layout picker: 6 preview pictures load; tapping one picks it
+  // layout picker: 5 preview pictures load; tapping one picks it
+  await A.evaluate(() => { document.getElementById("sec-main").open = true; });
   await A.waitForFunction(() => { const a = document.querySelectorAll("#layouts img"); return a.length === 5 && Array.prototype.every.call(a, (i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 15000 });
   await A.click('#layouts input[value="pill"] + img');
-  assert.equal(await A.evaluate(() => JSON.parse(localStorage.getItem("uh.layout"))), "pill");
+  assert.equal((await prefsOf(A)).layout, "pill");
   if (process.env.SHOT_DIR) {
     await A.setViewportSize({ width: 375, height: 667 });
     await A.evaluate(() => document.getElementById("layouts").scrollIntoView());
@@ -243,7 +281,7 @@ async function main() {
 
   const layouts = { bar: ".sp-bar .t1", backdrop: ".sp-under .t1", pill: ".sp-pill b", vinyl: ".vinyl .side.right .t1" };
   for (const l of Object.keys(layouts)) {
-    await A.evaluate((l) => localStorage.setItem("uh.layout", JSON.stringify(l)), l);
+    await setPrefs(A, { layout: l });
     await A.goto(link);
     await A.waitForFunction((sel) => { const e = document.querySelector(sel); return e && e.textContent === "Fake Song"; }, layouts[l], { timeout: 15000 });
     if (l === "backdrop") assert.ok(await A.evaluate(() => document.body.classList.contains("has-art") && !!document.getElementById("bgimg").getAttribute("src")));
@@ -265,11 +303,13 @@ async function main() {
   assert.equal(L.MEM_STATS.puts - s1.puts, 0); assert.equal(L.MEM_STATS.gets - s1.gets, 0);
   // ── pages: swipe down = clock, swipe up = Spotify, swipe right = Antigravity ──
   const T = await browser.newContext({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true });
+  await fakeOutside(T); await T.addInitScript(seen);
   const P = await T.newPage();
   P.errors = []; P.on("pageerror", (e) => P.errors.push(e.message));
   P.on("response", async (r) => { if (r.url().includes("/api/hub")) { try { responses.push(await r.text()); } catch (e) {} } });
-  async function touch(x1, y1, x2, y2, holdMs) {
-    await P.evaluate(async ([x1, y1, x2, y2, holdMs]) => {
+  async function touch(x1, y1, x2, y2, holdMs, pg) {
+    pg = pg || P;
+    await pg.evaluate(async ([x1, y1, x2, y2, holdMs]) => {
       const el = document.elementFromPoint(x1, y1) || document.body;
       const mk = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
       const fire = (type, list, ch) => el.dispatchEvent(new TouchEvent(type, { touches: list, targetTouches: list, changedTouches: ch, bubbles: true, cancelable: true }));
@@ -278,7 +318,7 @@ async function main() {
       if (x1 !== x2 || y1 !== y2) { fire("touchmove", [mk((x1 + x2) / 2, (y1 + y2) / 2)], [mk((x1 + x2) / 2, (y1 + y2) / 2)]); fire("touchmove", [mk(x2, y2)], [mk(x2, y2)]); }
       fire("touchend", [], [mk(x2, y2)]);
     }, [x1, y1, x2, y2, holdMs || 0]);
-    await P.waitForTimeout(450);
+    await pg.waitForTimeout(450);
   }
   const doubleTapAt = (x, y) => P.evaluate(async ([x, y]) => {
     const el = document.elementFromPoint(x, y);
@@ -303,7 +343,7 @@ async function main() {
   const fx = face.x + face.width / 2, fy = face.y + face.height / 2;
   await touch(fx, fy, fx, fy, 700); // hold -> next style
   await P.waitForSelector("#pg-up svg.an");
-  assert.equal(await P.evaluate(() => JSON.parse(localStorage.getItem("uh.clockStyle"))), "analog");
+  assert.equal((await prefsOf(P)).clockStyle, "analog");
   await touch(fx, fy, fx, fy, 700);
   await P.waitForSelector('#pg-up .flip b[data-f="d3"]');
   if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-clock-flip.png" });
@@ -368,7 +408,7 @@ async function main() {
   await doubleTapAt(333, 200); await P.waitForTimeout(450);
   assert.ok(!(await isOn("left")), "double-tap again returns home");
   // settings: each page lives in one place only
-  await P.goto(base + "/setup.html");
+  await openSetup(P, "pages");
   await P.waitForSelector("#pos-up");
   assert.deepEqual(await P.$$eval("#pos-up, #pos-down, #pos-left, #pos-right", (e) => e.map((s) => s.value)), ["clock", "spotify", "antigravity", ""]);
   await P.selectOption("#pos-right", "clock");
@@ -426,7 +466,7 @@ async function main() {
   assert.equal((await (await api({ action: "ag_push", t: agKey, data: { running: false } })).json()).ok, true);
   const u2 = await (await api({ action: "usage", k, ag: true })).json();
   assert.equal(u2.antigravity.running, false); assert.equal(u2.antigravity.models.length, 4, "closed: last numbers kept");
-  await P.goto(base + "/setup.html");
+  await openSetup(P);
   await P.waitForFunction(() => /Antigravity closed/.test(document.getElementById("st-ag").textContent));
   await P.click("#ag-disconnect");
   await P.waitForSelector("#ag-off:not([hidden])");
@@ -435,8 +475,162 @@ async function main() {
   assert.deepEqual((await (await api({ action: "usage", k, ag: true })).json()).antigravity, { connected: false });
   assert.deepEqual(P.errors, []);
 
+
+  // ── 3.0 Settings: live preview, search, saved to the link, followed by another device ──
+  await openSetup(A, "look");
+  await A.waitForSelector("#pv-frame");
+  let fr = null;
+  await waitFor(() => (fr = A.frames().find((x) => x.url().includes("preview=1"))));
+  await fr.waitForFunction(() => document.body.classList.contains("preview") && document.body.classList.contains("L-vinyl"), null, { timeout: 15000 });
+  const sLocal = Object.assign({}, L.MEM_STATS);
+  await A.selectOption("#p-theme", "light");
+  await fr.waitForFunction(() => document.documentElement.style.getPropertyValue("--bg") === "#eceef3", null, { timeout: 5000 });
+  await A.click('[data-f="accentClaude"] [data-swatch="#ff6fae"]');
+  await fr.waitForFunction(() => document.documentElement.style.getPropertyValue("--claude") === "#ff6fae", null, { timeout: 5000 });
+  await A.evaluate(() => { document.getElementById("sec-main").open = true; });
+  await A.click('#layouts input[value="usage"] + img');
+  await fr.waitForFunction(() => document.querySelectorAll("#cards .card").length === 2, null, { timeout: 5000 });
+  await A.evaluate(() => { document.getElementById("sec-clock").open = true; });
+  await fr.waitForFunction(() => { const on = document.querySelector(".pg.on"); return !!(on && on.querySelector(".clk")); }, null, { timeout: 5000 });
+  assert.equal(L.MEM_STATS.puts - sLocal.puts, 0, "changing settings on a device writes no storage");
+  if (process.env.SHOT_DIR) { await A.setViewportSize({ width: 375, height: 667 }); await A.evaluate(() => document.getElementById("sec-clock").scrollIntoView()); await A.waitForTimeout(400); await A.screenshot({ path: process.env.SHOT_DIR + "/settings-preview.png" }); await A.setViewportSize({ width: 667, height: 375 }); }
+  await A.fill("#q", "hijri");
+  assert.deepEqual(await A.$$eval(".f", (e) => e.filter((x) => !x.hidden).map((x) => x.getAttribute("data-f"))), ["clockHijri", "hijriAdjust"]);
+  await A.fill("#q", "");
+  await A.evaluate(() => { document.getElementById("sec-sync").open = true; });
+  const sSave = Object.assign({}, L.MEM_STATS);
+  await A.click("#pf-save");
+  await A.waitForSelector("#fl-pf.ok");
+  assert.equal(L.MEM_STATS.puts - sSave.puts, 1, "saving settings to the link = one storage write");
+  assert.equal((await (await api({ action: "prefs_save", k, data: { theme: "black" } })).json()).ok, false, "a second save right away is refused");
+  const atA = await A.evaluate(() => JSON.parse(localStorage.getItem("uh.prefsAt")));
+  assert.ok(atA > 0);
+  const sPoll = Object.assign({}, L.MEM_STATS);
+  for (let i = 0; i < 4; i++) assert.equal((await (await api({ action: "usage", k })).json()).prefsAt, atA);
+  assert.equal(L.MEM_STATS.puts - sPoll.puts + L.MEM_STATS.gets - sPoll.gets, 0, "polling stays free of storage with saved settings");
+  // device B keeps its own look until it follows the link
+  await B.goto(link);
+  await B.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
+  await B.waitForTimeout(400);
+  assert.notEqual(await B.evaluate(() => document.documentElement.style.getPropertyValue("--bg")), "#eceef3");
+  await setPrefs(B, { followLink: true });
+  await B.goto(link);
+  await B.waitForFunction(() => document.documentElement.style.getPropertyValue("--bg") === "#eceef3", null, { timeout: 15000 });
+  const bp = await prefsOf(B);
+  assert.equal(bp.theme, "light"); assert.equal(bp.accentClaude, "#ff6fae"); assert.equal(bp.followLink, true, "this device's own choice stays");
+  assert.equal(await B.evaluate(() => JSON.parse(localStorage.getItem("uh.prefsAt"))), atA);
+  // settings code: copy from one device, paste on another
+  const code = await A.inputValue("#pf-code");
+  assert.match(code, /^UH1\./);
+  await C.goto(base + "/setup.html");
+  await C.waitForSelector("#signins:not([hidden])");
+  await C.evaluate(() => { document.getElementById("sec-sync").open = true; });
+  await C.fill("#pf-in", code); await C.click("#pf-import");
+  await C.waitForSelector("#fl-pf.ok");
+  assert.equal((await prefsOf(C)).theme, "light");
+  assert.equal((await prefsOf(C)).dimNight, undefined, "a code replaces the settings it carries");
+
+  // ── what's new: shown once per device ──
+  const W = await device({ fresh: true });
+  await W.goto(link);
+  await W.waitForSelector("#news:not([hidden])", { timeout: 15000 });
+  assert.match(await W.textContent("#news"), /New in Usage Hub 3\.0/);
+  await W.click('[data-news="close"]');
+  await W.waitForSelector("#news", { state: "hidden" });
+  await W.goto(link);
+  await W.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2, null, { timeout: 15000 });
+  assert.equal(await W.isVisible("#news"), false);
+
+  // ── outage dot from status.claude.com (fetched by the device itself) ──
+  statusBody.claude = { status: { indicator: "minor" }, incidents: [{ name: "Elevated errors on Claude Opus", status: "investigating", impact: "minor", components: [{ name: "claude.ai" }] }] };
+  statusBody.openai = { status: { indicator: "minor" }, incidents: [{ name: "Video delays", status: "identified", impact: "minor", components: [{ name: "Sora" }] }] };
+  const D = await device();
+  await D.goto(link);
+  await D.waitForSelector("#claude .sdot:not([hidden])", { timeout: 15000 });
+  assert.equal(await D.textContent("#claude .sdot"), "Minor issue");
+  assert.equal(await D.isVisible("#codex .sdot"), false, "OpenAI problems outside Codex and ChatGPT are left out");
+  await D.click("#claude .sdot");
+  await D.waitForFunction(() => /Elevated errors on Claude Opus/.test(document.getElementById("toast").textContent));
+  if (process.env.SHOT_DIR) await D.screenshot({ path: process.env.SHOT_DIR + "/status-dot.png" });
+  statusBody.claude = { status: { indicator: "none" }, incidents: [] }; statusBody.openai = { status: { indicator: "none" }, incidents: [] };
+
+  // ── new pages: weather, prayer times, usage history, today, focus; bars, % used, reset alert ──
+  const ET = await browser.newContext({ viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true });
+  await fakeOutside(ET); await ET.addInitScript(seen);
+  const E = await ET.newPage();
+  E.errors = []; E.on("pageerror", (e) => E.errors.push(e.message));
+  const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const onE = (pos) => E.evaluate((pos) => document.getElementById("pg-" + pos).classList.contains("on"), pos);
+  await E.goto(link);
+  await setPrefs(E, { pages: { up: "weather", down: "prayer", left: "stats", right: "today" }, prayerOn: true,
+    loc: { name: "Riyadh", lat: 24.7136, lon: 46.6753, tz: "Asia/Riyadh", cc: "SA" },
+    countdowns: [{ name: "Trip", date: day(10), repeat: "none" }], note: "Hello there", counters: [{ name: "Water", goal: 8 }],
+    meterStyle: "bar", valueMode: "used", theme: "black", footer: ["time", "weather", "settings"] });
+  await E.evaluate(() => localStorage.setItem("uh.alerts", JSON.stringify({ "claude:five_hour": { low: false, used: 95, ra: 0 } })));
+  await E.goto(link);
+  await E.waitForFunction(() => document.querySelectorAll("#claude .bm").length === 2, null, { timeout: 15000 });
+  assert.deepEqual(await E.$$eval("#claude .pct", (e) => e.map((x) => x.textContent)), ["19%", "46%"], "% used");
+  assert.match(await E.textContent("#claude .bm-l"), /5-hour used/);
+  await E.waitForSelector("#alert:not([hidden])");
+  assert.match(await E.textContent("#alert"), /5-hour limit reset: 81% left/);
+  assert.equal(await E.evaluate(() => document.documentElement.style.getPropertyValue("--bg")), "#000000");
+  await E.waitForFunction(() => /19°/.test(document.getElementById("fl").textContent), null, { timeout: 10000 });
+  if (process.env.SHOT_DIR) await E.screenshot({ path: process.env.SHOT_DIR + "/main-bars.png" });
+  await touch(333, 110, 333, 300, 0, E);
+  assert.ok(await onE("up"), "swipe down opens weather");
+  await E.waitForFunction(() => document.querySelector("#pg-up .wx-t") && document.querySelector("#pg-up .wx-t").textContent === "19°", null, { timeout: 10000 });
+  assert.equal(await E.$$eval("#pg-up .wh", (e) => e.length), 8);
+  assert.equal(await E.$$eval("#pg-up .wd", (e) => e.length), 5);
+  if (process.env.SHOT_DIR) await E.screenshot({ path: process.env.SHOT_DIR + "/page-weather.png" });
+  await touch(333, 330, 333, 60, 0, E);
+  await touch(333, 300, 333, 90, 0, E);
+  assert.ok(await onE("down"), "swipe up opens prayer times");
+  assert.equal(await E.$$eval("#pg-down .pp", (e) => e.length), 6);
+  assert.equal(await E.$$eval("#pg-down .pp.next", (e) => e.length), 1);
+  assert.match(await E.textContent("#pg-down .pp.next .pc"), /^in \d/);
+  if (process.env.SHOT_DIR) await E.screenshot({ path: process.env.SHOT_DIR + "/page-prayer.png" });
+  await touch(333, 60, 333, 330, 0, E);
+  await touch(120, 190, 520, 190, 0, E);
+  assert.ok(await onE("left"), "swipe right opens usage history");
+  await E.waitForFunction(() => document.querySelectorAll("#pg-left .stc").length === 3 && document.querySelectorAll("#pg-left .st-plot svg").length === 3);
+  assert.match(await E.textContent("#pg-left"), /Claude · 5-hour/);
+  const plot = await E.locator("#pg-left .st-plot").first().boundingBox();
+  await touch(plot.x + plot.width - 45, plot.y + plot.height / 2, plot.x + plot.width - 45, plot.y + plot.height / 2, 0, E);
+  await E.waitForFunction(() => /% used/.test((document.querySelector("#pg-left .ttt") || {}).textContent || ""), null, { timeout: 3000 });
+  if (process.env.SHOT_DIR) await E.screenshot({ path: process.env.SHOT_DIR + "/page-history.png" });
+  await touch(520, 190, 120, 190, 0, E);
+  await touch(520, 190, 120, 190, 0, E);
+  assert.ok(await onE("right"), "swipe left opens today");
+  assert.match(await E.textContent("#pg-right .cd"), /10\s*days\s*Trip/);
+  assert.match(await E.textContent("#pg-right .note-t"), /Hello there/);
+  await E.click('#pg-right [data-counter="Water"]');
+  await E.waitForFunction(() => document.querySelector('#pg-right [data-counter="Water"] .pct').textContent === "1");
+  const ctr = await E.locator('#pg-right [data-counter="Water"]').boundingBox();
+  await touch(ctr.x + ctr.width / 2, ctr.y + ctr.height / 3, ctr.x + ctr.width / 2, ctr.y + ctr.height / 3, 750, E);
+  await E.waitForFunction(() => document.querySelector('#pg-right [data-counter="Water"] .pct').textContent === "0");
+  if (process.env.SHOT_DIR) await E.screenshot({ path: process.env.SHOT_DIR + "/page-today.png" });
+  // focus timer + clock page lines
+  await setPrefs(E, { pages: { up: "clock", down: "spotify", left: "antigravity", right: "focus" } });
+  await E.goto(link);
+  await E.waitForFunction(() => document.querySelectorAll("#claude .bm").length === 2, null, { timeout: 15000 });
+  await touch(520, 190, 120, 190, 0, E);
+  assert.ok(await onE("right"), "swipe left opens focus");
+  assert.equal(await E.textContent("#pg-right .fo-time"), "25:00");
+  await E.click('#pg-right [data-focus="start"]');
+  await E.waitForFunction(() => /^24:5\d$/.test(document.querySelector("#pg-right .fo-time").textContent), null, { timeout: 4000 });
+  assert.equal(await E.textContent('#pg-right [data-focus="start"]'), "Pause");
+  await E.click('#pg-right [data-focus="start"]');
+  assert.equal(await E.textContent('#pg-right [data-focus="start"]'), "Resume");
+  await E.click('#pg-right [data-focus="reset"]');
+  assert.equal(await E.textContent("#pg-right .fo-time"), "25:00");
+  await touch(120, 190, 520, 190, 0, E);
+  await touch(333, 110, 333, 300, 0, E);
+  assert.ok(await onE("up"));
+  await E.waitForFunction(() => /19°/.test(document.querySelector("#pg-up .clk-lines").textContent) && /(Fajr|Dhuhr|Asr|Maghrib|Isha|Jumu'ah)/.test(document.querySelector("#pg-up .clk-lines").textContent), null, { timeout: 10000 });
+  assert.equal(extHits.weather > 0, true);
+
   // "usage only" layout still looks like before
-  await A.evaluate(() => localStorage.setItem("uh.layout", JSON.stringify("usage")));
+  await setPrefs(A, { layout: "usage" });
   await A.goto(link);
   await A.waitForFunction(() => document.querySelectorAll("#claude .pct").length === 2);
   assert.equal(await A.$(".sp-bar, .sp-pill, .vinyl, .pager"), null);
@@ -450,10 +644,13 @@ async function main() {
   // ── sign out from one device signs out the link everywhere ──
   await api({ action: "signout", k });
   const st = await (await api({ action: "status", k })).json();
+  assert.ok(st.prefsAt > 0, "saved settings stay after sign-out"); delete st.prefsAt;
   assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null, spotifyReconnect: false, agHelperKey: null, ag: { connected: false } });
+  const kept = await (await api({ action: "prefs_load", k })).json();
+  assert.equal(kept.data.theme, "light");
 
-  for (const p of [A, B, C]) assert.deepEqual(p.errors, []);
+  for (const p of [A, B, C, D, E, W]) assert.deepEqual(p.errors, []);
   await browser.close(); site.close(); upstream.close();
-  console.log("e2e OK", JSON.stringify(count));
+  console.log("e2e OK", JSON.stringify(count), "outside:", JSON.stringify(extHits));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

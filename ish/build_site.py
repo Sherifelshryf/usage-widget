@@ -118,7 +118,7 @@ with open(os.path.join(SITE, "vercel.json"), "w") as f:
     ] + [{"source": src, "headers": [{"key": "Cache-Control", "value": "no-store"}]}
          for src in ("/version.json", "/hub.py", "/app-version.json", "/api/:path*")] + [
         {"source": src, "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
-        for src in ("/", "/index.html", "/setup.html", "/app.js")] + [
+        for src in ("/", "/index.html", "/setup.html", "/app.js", "/prefs.js", "/extras.js", "/dash.js", "/settings.js")] + [
         {"source": "/hub.py", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"}]},
         {"source": "/ag-helper.ps1", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
                                                  {"key": "Cache-Control", "value": "no-cache"}]},

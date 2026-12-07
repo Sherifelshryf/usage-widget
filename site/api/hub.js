@@ -11,6 +11,7 @@
 //   usage {spotify: true} also returns what's playing; {ag: true} also returns Antigravity numbers
 //   ag_setup / ag_disconnect -> a key for the laptop helper (it can only send Antigravity numbers)
 //   ag_push {t, data}        -> called by the laptop helper with that key (no link key)
+//   prefs_save {data} / prefs_load -> the dashboard settings saved with the link (only when the user taps Save)
 // Logins are never returned, logged, or stored unencrypted.
 //
 // Storage budget: Vercel Blob's free plan allows ~10k reads and ~2k writes a month. So the
@@ -40,6 +41,9 @@ const PENDING_MAX_AGE = 15 * 60 * 1000;
 const AG = new Map();      // link id -> { data, at }
 const AGKEYS = new Map();  // helper key hash -> { k } (cached lookup; stored encrypted under agkeys/)
 const AG_MIN_GAP = TEST_TTL ? 50 : 15 * 1000;
+// Saving settings to the link is one storage write: at most one save per link every 10 s (this instance).
+const PREFS_LAST = new Map();
+const PREFS_GAP = TEST_TTL ? 50 : 10 * 1000;
 
 async function getState(h, fresh) {
   const m = MEMO.get(h.id);
@@ -370,7 +374,7 @@ async function handler(req, res) {
       return done(200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens),
         spotify: !!(state.spotify && state.spotify.tokens), spotifyClientId: (state.spotify && state.spotify.clientId) || null,
         spotifyReconnect: !!(state.spotify && state.spotify.tokens && !S.hasScope(state.spotify.tokens, "user-library-modify")),
-        agHelperKey: (state.ag && state.ag.key) || null, ag: agView(state, h) });
+        agHelperKey: (state.ag && state.ag.key) || null, ag: agView(state, h), prefsAt: (state.prefs && state.prefs.at) || 0 });
     }
     if (b.action === "usage" || b.action === "report") {
       const problems = {};
@@ -383,7 +387,7 @@ async function handler(req, res) {
       }
       const { state } = await getState(h, false);
       const withShape = b.action === "report";
-      const out = { now: Date.now() };
+      const out = { now: Date.now(), prefsAt: (state.prefs && state.prefs.at) || 0 };
       for (const svc of SVCS) {
         out[svc] = publicView(state[svc] && state[svc].tokens, usageSlot(h, svc), withShape);
         if (problems[svc] && !out[svc].message) out[svc].message = problems[svc];
@@ -473,6 +477,23 @@ async function handler(req, res) {
       AG.delete(h.id);
       return done(200, { ok: true });
     }
+    if (b.action === "prefs_save") {
+      // Explicit only (the Save button in Settings): one storage write per save.
+      if (!b.data || typeof b.data !== "object" || Array.isArray(b.data)) return done(400, { error: "bad settings" });
+      const json = JSON.stringify(b.data);
+      if (json.length > 16384) return done(200, { ok: false, error: "These settings are too big to save in the link." });
+      if (Date.now() - (PREFS_LAST.get(h.id) || 0) < PREFS_GAP) return done(200, { ok: false, error: "Saved a moment ago. Try again in a few seconds." });
+      PREFS_LAST.set(h.id, Date.now());
+      if (PREFS_LAST.size > 5000) PREFS_LAST.clear();
+      const at = Date.now();
+      await writeState(h, (st) => { st.prefs = { data: JSON.parse(json), at }; return st; });
+      return done(200, { ok: true, at });
+    }
+    if (b.action === "prefs_load") {
+      const { state } = await getState(h, true);
+      const p = state.prefs;
+      return done(200, { ok: true, data: p ? p.data : null, at: p ? p.at : 0 });
+    }
     if (b.action === "spotify_disconnect") {
       await writeState(h, (st) => { if (!st.spotify) return null; delete st.spotify; return st; });
       SPOT.delete(h.id);
@@ -481,7 +502,11 @@ async function handler(req, res) {
     if (b.action === "signout") {
       const agCur = (await getState(h, true)).state.ag;
       if (agCur && agCur.hash) { await L.delRecord(agPath(agCur.hash)); AGKEYS.delete(agCur.hash); }
-      await writeState(h, (st) => (Object.keys(st).length ? {} : null));
+      // Logins go; the dashboard settings saved with the link stay.
+      await writeState(h, (st) => {
+        const keep = st.prefs ? { prefs: st.prefs } : {};
+        return Object.keys(st).length === Object.keys(keep).length ? null : keep;
+      });
       USAGE.delete(h.id);
       AG.delete(h.id);
       SPOT.delete(h.id);

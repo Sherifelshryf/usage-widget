@@ -71,7 +71,8 @@ function parseClaudeUsage(j) {
     if (!w || typeof w !== "object") return;
     const u = num(w.utilization !== undefined ? w.utilization : w.used_percent);
     if (u === null) return;
-    meters.push({ key, label, usedPercent: clampPct(u), resetsAt: toIso(w.resets_at || w.resetsAt) });
+    const windowSec = key === "five_hour" ? 18000 : /^seven_day/.test(key) ? 604800 : null;
+    meters.push({ key, label, usedPercent: clampPct(u), resetsAt: toIso(w.resets_at || w.resetsAt), windowSec });
   };
   add("five_hour", "5-hour", j.five_hour);
   add("seven_day", "Weekly", j.seven_day);
@@ -91,7 +92,8 @@ function codexWindow(key, w, now, prefix) {
     const after = num(w.reset_after_seconds !== undefined ? w.reset_after_seconds : w.resets_in_seconds);
     if (after !== null) resetsAt = new Date(now + after * 1000).toISOString();
   }
-  const m = { key, label: (prefix ? prefix + " · " : "") + windowLabel(seconds), usedPercent: clampPct(used), resetsAt };
+  const m = { key, label: (prefix ? prefix + " · " : "") + windowLabel(seconds), usedPercent: clampPct(used), resetsAt,
+    windowSec: seconds !== null && seconds > 0 ? seconds : null };
   if (resetsAt && Date.parse(resetsAt) < now) { m.usedPercent = 0; m.note = "reset since last check"; }
   return m;
 }

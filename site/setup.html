@@ -7,45 +7,143 @@
 <link rel="apple-touch-icon" href="/icon.png">
 <title>Usage Settings</title>
 <style>
-:root{--bg:#0a0b0f;--card:#14161d;--fg:#f2f3f6;--muted:#8b90a0;--line:#262a35;--accent:#4c7dff;--ok:#46c37b;--bad:#ff7b7b}
+:root{--bg:#0a0b0f;--card:#14161d;--card2:#1c1f28;--fg:#f2f3f6;--muted:#8b90a0;--line:#262a35;--accent:#4c7dff;--ok:#46c37b;--bad:#ff7b7b;--warn:#f2b33d;--field:#0b0d12}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 body{padding:calc(env(safe-area-inset-top) + 16px) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
-.wrap{max-width:640px;margin:0 auto}
-h1{font-size:24px;margin:0 0 14px}
+.wrap{max-width:660px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+h1{font-size:26px;margin:0}
 h2{font-size:18px;margin:0 0 6px}
-.box{background:var(--card);border-radius:16px;padding:16px;margin:0 0 14px}
+h3{font-size:16px;margin:18px 0 6px}
+.grp{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:26px 4px 8px}
+.box{background:var(--card);border-radius:16px;padding:16px;margin:0 0 12px}
 .st{font-size:14px;margin-bottom:8px}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
 ol{padding-left:20px;margin:6px 0 4px}li{margin:4px 0}
 .muted{color:var(--muted);font-size:14px;margin:8px 0 0}
-.btn{display:block;width:100%;text-align:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;padding:14px;border-radius:12px;border:0;font-size:17px;margin-top:10px;-webkit-appearance:none;cursor:pointer}
+.btn{display:block;width:100%;text-align:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;padding:14px;border-radius:12px;border:0;font-size:17px;margin-top:10px;-webkit-appearance:none;cursor:pointer;font-family:inherit}
 .btn.secondary{background:#262a35}
+.btn.danger{background:#3a1a1c;color:#ffb0b0}
+.btn.small{display:inline-block;width:auto;margin:0;padding:9px 16px;font-size:15px;border-radius:999px}
 .btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
-input[type=text]{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--fg);margin-top:10px;-webkit-appearance:none}
-.link{font:600 14px ui-monospace,Menlo,monospace;background:#0b0d12;border:1px solid var(--line);border-radius:10px;padding:12px;word-break:break-all;-webkit-user-select:all;user-select:all}
+.btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#262a35;color:var(--fg);border:0;border-radius:10px;padding:10px 14px;font:600 15px -apple-system,system-ui,sans-serif;cursor:pointer;-webkit-appearance:none}
+.btn2:disabled{opacity:.5}
+input[type=text],input[type=search],input[type=number],input[type=date],textarea,select{width:100%;font:16px -apple-system,system-ui,sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--fg);-webkit-appearance:none;appearance:none;margin:0}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+textarea{resize:vertical;min-height:84px;line-height:1.4}
+#in-link,.acc-b>input[type=text],#sp-setup>input[type=text]{margin-top:10px}
+.link{font:600 14px ui-monospace,Menlo,monospace;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:12px;word-break:break-all;-webkit-user-select:all;user-select:all}
 .flash{padding:12px 14px;border-radius:12px;margin:10px 0 0;font-size:15px;display:none}
 .flash.ok{display:block;background:#14301f;color:#9be3b0}.flash.err{display:block;background:#311717;color:#ffb0b0}
-pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;background:#0b0d12;padding:12px;border-radius:10px;margin:10px 0 0;display:none}
-[hidden]{display:none!important}
-.toggle{display:flex;align-items:center;font-size:16px;gap:10px;cursor:pointer}
-.toggle input{width:22px;height:22px;margin:0}
-.layouts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
-.lay{display:flex;flex-direction:column;gap:6px;cursor:pointer;position:relative}
+pre{white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo,monospace;background:var(--field);padding:12px;border-radius:10px;margin:10px 0 0;display:none}
+
+/* collapsible groups */
+details.acc,details.sec{background:var(--card);border-radius:16px;margin:0 0 10px}
+details>summary{list-style:none;padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:54px;-webkit-tap-highlight-color:transparent}
+details>summary::-webkit-details-marker{display:none}
+details>summary:after{content:"";flex-shrink:0;margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;margin-right:4px}
+details[open]>summary:after{transform:rotate(225deg)}
+.sum{display:flex;flex-direction:column;min-width:0}
+.sum .t,details.acc .t{font-weight:600;font-size:17px}
+.sum .n{color:var(--muted);font-size:13px;line-height:1.3;margin-top:1px}
+.acc-b,.sec-b{padding:0 16px 16px}
+.chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#262a35;color:var(--muted);white-space:nowrap}
+.chip.ok{background:#14301f;color:#9be3b0}.chip.bad{background:#3a1a1c;color:#ffb0b0}.chip.warn{background:#3a2c10;color:#f5cf7a}
+.chip:empty{display:none}
+
+/* customize */
+.cz-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:26px 4px 8px}
+.cz-h .grp{margin:0}
+.lnk{background:none;border:0;color:#9bb5ff;font:inherit;font-size:14px;padding:0;cursor:pointer}
+.search{position:relative;margin:0 0 10px}
+.search input{padding-left:36px;border-radius:12px;background:var(--card);border-color:transparent}
+.search:before{content:"";position:absolute;left:14px;top:50%;width:11px;height:11px;margin-top:-8px;border:2px solid var(--muted);border-radius:50%}
+.search:after{content:"";position:absolute;left:26px;top:50%;width:6px;height:2px;margin-top:4px;background:var(--muted);transform:rotate(45deg)}
+.none{color:var(--muted);font-size:14px;padding:6px 2px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+@media (max-width:560px){.fields{grid-template-columns:minmax(0,1fr)}}
+.f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.f.full,.f-toggle.full{grid-column:1 / -1}
+.f.off{opacity:.42}
+.f-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px}
+.f-l{font-size:14px;color:var(--muted);font-weight:500}
+.f-reset{background:none;border:0;padding:0;font:13px -apple-system,system-ui,sans-serif;color:#9bb5ff;cursor:pointer;white-space:nowrap}
+.f-help{font-size:12.5px;color:var(--muted);line-height:1.35}
+.f-toggle .f-l{color:var(--fg);font-size:15px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;min-height:40px;position:relative}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{flex-shrink:0;width:51px;height:31px;border-radius:16px;background:#3a3f4b;position:relative;transition:background .2s}
+.sw i:after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.sw input:checked+i{background:var(--ok)}
+.sw input:checked+i:after{transform:translateX(20px)}
+.sw input:focus-visible+i{outline:2px solid var(--fg);outline-offset:2px}
+.rg{display:flex;align-items:center;gap:12px}
+.rg input{flex:1;min-width:0;accent-color:var(--accent);height:30px}
+.rg output{min-width:64px;text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
+.clr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.clr input{width:52px;height:36px;padding:2px;border-radius:9px;border:1px solid var(--line);background:var(--field);-webkit-appearance:none;cursor:pointer}
+.clr input::-webkit-color-swatch-wrapper{padding:0}.clr input::-webkit-color-swatch{border:0;border-radius:6px}
+.sws{display:flex;flex-wrap:wrap;gap:6px}
+.swb{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.16);padding:0;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chipc{position:relative;cursor:pointer}
+.chipc input{position:absolute;opacity:0;width:1px;height:1px}
+.chipc span{display:inline-block;padding:8px 14px;border-radius:999px;background:var(--field);border:1px solid var(--line);font-size:14px;color:var(--muted)}
+.chipc input:checked+span{background:#1d2a4d;border-color:var(--accent);color:var(--fg)}
+.chipc input:checked+span:before{content:"✓ ";color:#9bb5ff}
+.chipc input:focus-visible+span{outline:2px solid var(--fg);outline-offset:2px}
+.layouts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lay{display:flex;flex-direction:column;gap:5px;cursor:pointer;position:relative}
 .lay input{position:absolute;opacity:0;width:1px;height:1px}
-.lay img{display:block;width:100%;height:auto;border-radius:10px;border:3px solid transparent;background:#0b0d12}
-.lay span{font-size:14px;color:var(--muted)}
+.lay img{display:block;width:100%;height:auto;border-radius:10px;border:3px solid transparent;background:var(--field)}
+.lay span{font-size:13px;color:var(--muted)}
 .lay input:checked+img{border-color:var(--accent)}
 .lay input:checked~span{color:var(--fg);font-weight:600}
 .lay input:checked~span:after{content:" ✓";color:var(--accent)}
 .lay input:focus-visible+img{outline:2px solid var(--fg);outline-offset:2px}
-@media (max-width:360px){.layouts{grid-template-columns:minmax(0,1fr)}}
-h3{font-size:16px;margin:18px 0 6px}
-.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:6px}
-@media (max-width:480px){.fields{grid-template-columns:minmax(0,1fr)}}
-.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
-.field select{font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0b0d12;color:var(--fg);-webkit-appearance:none;appearance:none}
+.pmap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:center}
+.pm{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.pm select{padding:9px 26px 9px 10px;font-size:15px}
+.pm-up{grid-column:2;grid-row:1}.pm-left{grid-column:1;grid-row:2}.pm-right{grid-column:3;grid-row:2}.pm-down{grid-column:2;grid-row:3}
+.pm-c{grid-column:2;grid-row:2;align-items:center;justify-content:center;background:#1d2a4d;color:var(--fg);border-radius:10px;height:62px;font-weight:600;font-size:13px;text-align:center;margin-top:18px}
+.lst{display:flex;flex-direction:column;gap:8px}
+.lrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;background:var(--card2);border-radius:12px;padding:10px;position:relative}
+.lf{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);flex:1 1 130px;min-width:0}
+.lf-num{flex:0 1 90px}
+.lf input,.lf select{padding:9px 10px;font-size:15px}
+.lf select{padding-right:28px}
+.ldel{flex-shrink:0;width:38px;height:38px;border-radius:10px;border:0;background:#3a1a1c;color:#ffb0b0;font-size:15px;cursor:pointer}
+.f-list .btn2{align-self:flex-start}
+.loc-cur{font-size:15px;line-height:1.5}
+.loc-cur .muted{font-size:13px}
+.loc-row{display:flex;gap:8px}
+.loc-row input{flex:1;min-width:0}
+.f-loc>.btn2{align-self:flex-start}
+.loc-res{display:flex;flex-direction:column;gap:6px}
+.lres{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:var(--card2);border:0;border-radius:10px;padding:10px 12px;color:var(--fg);font:15px -apple-system,system-ui,sans-serif;cursor:pointer}
+.lres span{font-size:13px;color:var(--muted)}
+.offs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.offs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.off{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.stp{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:10px;width:100%}
+.stp button{flex:0 0 34px;height:36px;border:0;background:none;color:var(--fg);font-size:19px;cursor:pointer}
+.stp b{flex:1;text-align:center;font-variant-numeric:tabular-nums;font-size:15px;color:var(--fg)}
+
+/* live preview */
+.pv{position:-webkit-sticky;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px;margin:0 0 4px}
+.pv-h{display:flex;align-items:center;gap:8px;margin:0 2px 6px}
+.pv-h b{font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.07em;margin-right:auto}
+.pv-h select{width:auto;padding:6px 28px 6px 10px;font-size:14px;border-radius:8px}
+.pv-box{position:relative;overflow:hidden;border-radius:12px;margin:0 auto;background:#000;box-shadow:0 0 0 1px var(--line)}
+.pv-box iframe{position:absolute;left:0;top:0;width:667px;height:375px;border:0;transform-origin:0 0;background:#0a0b0f}
+@media (min-width:1160px){
+.wrap{margin:0 auto 0 max(24px,calc(50% - 560px))}
+.pv{position:fixed;top:24px;right:24px;width:460px;padding:0;background:transparent}
+}
 </style></head><body><div class="wrap">
-<h1>Settings</h1>
+<div class="top"><h1>Settings</h1><a class="btn small" id="open-dash" href="/">Open dashboard</a></div>
 
 <div class="box"><h2>Your link</h2>
 <div id="has-link" hidden>
@@ -62,29 +160,27 @@ h3{font-size:16px;margin:18px 0 6px}
 <div class="flash" id="fl-link"></div></div>
 
 <div id="signins" hidden>
-<div class="box"><h2>Claude</h2><div class="st" id="st-claude">Checking…</div>
+<div class="grp">Accounts</div>
+<details class="acc" id="acc-claude"><summary><span class="t">Claude</span><span class="chip" id="chip-claude"></span></summary><div class="acc-b">
+<div class="st" id="st-claude">Checking…</div>
 <ol><li>Tap <b>Sign in to Claude</b>. Safari opens. Sign in and tap <b>Authorize</b>.</li>
 <li>Tap <b>Copy Code</b>, then come back here.</li><li>Paste the code below and tap <b>Save</b>.</li></ol>
 <a class="btn" id="go-claude" target="_blank" rel="noopener noreferrer" aria-disabled="true">Sign in to Claude</a>
 <input type="text" id="in-claude" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the Claude code here">
-<button class="btn" id="save-claude" type="button">Save</button><div class="flash" id="fl-claude"></div></div>
+<button class="btn" id="save-claude" type="button">Save</button><div class="flash" id="fl-claude"></div></div></details>
 
-<div class="box"><h2>ChatGPT (Codex)</h2><div class="st" id="st-codex">Checking…</div>
+<details class="acc" id="acc-codex"><summary><span class="t">ChatGPT (Codex)</span><span class="chip" id="chip-codex"></span></summary><div class="acc-b">
+<div class="st" id="st-codex">Checking…</div>
 <ol><li>Tap <b>Sign in to ChatGPT</b>. Safari opens. Sign in.</li>
 <li>At the end Safari says it <b>can't connect to the server</b>. That's expected.</li>
 <li>Tap the address bar, then <b>Copy</b> the whole address. Come back here.</li>
 <li>Paste it below and tap <b>Save</b>.</li></ol>
 <a class="btn" id="go-codex" target="_blank" rel="noopener noreferrer" aria-disabled="true">Sign in to ChatGPT</a>
 <input type="text" id="in-codex" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste the address here (http://localhost:1455/…)">
-<button class="btn" id="save-codex" type="button">Save</button><div class="flash" id="fl-codex"></div></div>
+<button class="btn" id="save-codex" type="button">Save</button><div class="flash" id="fl-codex"></div></div></details>
 
-<div class="box"><h2>Dashboard</h2>
-<a class="btn" id="open-dash" href="/">Open dashboard</a>
-<button class="btn secondary" id="report" type="button">Test report (to send to Claude)</button>
-<button class="btn secondary" id="copy" type="button" hidden>Copy report</button>
-<pre id="out"></pre></div>
-
-<div class="box"><h2>Spotify</h2><div class="st" id="st-spotify">Checking…</div>
+<details class="acc" id="acc-spotify"><summary><span class="t">Spotify</span><span class="chip" id="chip-spotify"></span></summary><div class="acc-b">
+<div class="st" id="st-spotify">Checking…</div>
 <div id="sp-setup">
 <ol><li>On any computer or phone, open <b>developer.spotify.com/dashboard</b> and log in with your Spotify account.</li>
 <li>Tap <b>Create app</b>. Name: <b>Usage Hub</b>. Description: anything.</li>
@@ -96,9 +192,10 @@ h3{font-size:16px;margin:18px 0 6px}
 <button class="btn" id="sp-connect" type="button">Connect Spotify</button>
 <button class="btn secondary" id="sp-disconnect" type="button" hidden>Disconnect Spotify</button>
 <div class="flash" id="fl-spotify"></div>
-<p class="muted">Play, pause and skip need Spotify Premium. The screen works as a remote for whatever device is playing.</p></div>
+<p class="muted">Play, pause and skip need Spotify Premium. The screen works as a remote for whatever device is playing.</p></div></details>
 
-<div class="box"><h2>Antigravity</h2><div class="st" id="st-ag">Checking…</div>
+<details class="acc" id="acc-ag"><summary><span class="t">Antigravity</span><span class="chip" id="chip-ag"></span></summary><div class="acc-b">
+<div class="st" id="st-ag">Checking…</div>
 <p class="muted" style="margin-top:0">Antigravity only shows its limits inside the app. A small helper on your Windows laptop reads them while Antigravity is open and sends just the numbers to your link, once a minute.</p>
 <div id="ag-off"><button class="btn" id="ag-setup" type="button">Set up the laptop helper</button></div>
 <div id="ag-on" hidden>
@@ -111,127 +208,45 @@ h3{font-size:16px;margin:18px 0 6px}
 <button class="btn secondary" id="ag-disconnect" type="button">Disconnect Antigravity</button>
 </div>
 <div class="flash" id="fl-ag"></div>
-<p class="muted">Unofficial: Antigravity has no public way to read its limits. The helper only reads the numbers Antigravity already shows you on the laptop. It never sends messages and never uses your Google login. Its key can only send these numbers. Windows only.</p></div>
+<p class="muted">Unofficial: Antigravity has no public way to read its limits. The helper only reads the numbers Antigravity already shows you on the laptop. It never sends messages and never uses your Google login. Its key can only send these numbers. Windows only.</p></div></details>
 
-<div class="box"><h2>Display</h2>
-<p class="muted" style="margin-top:0">Screen layout for this device. Tap one to use it:</p>
-<div class="layouts" id="layouts">
-<label class="lay"><input type="radio" name="layout" value="usage"><img src="/previews/usage.jpg" alt="Preview of the usage only layout" width="667" height="375" loading="lazy"><span>Usage only</span></label>
-<label class="lay"><input type="radio" name="layout" value="bar"><img src="/previews/bar.jpg" alt="Preview of the now-playing bar layout" width="667" height="375" loading="lazy"><span>1 · Now-playing bar</span></label>
-<label class="lay"><input type="radio" name="layout" value="backdrop"><img src="/previews/backdrop.jpg" alt="Preview of the album art behind layout" width="667" height="375" loading="lazy"><span>6 · Album art behind</span></label>
-<label class="lay"><input type="radio" name="layout" value="pill"><img src="/previews/pill.jpg" alt="Preview of the mini-player pill layout" width="667" height="375" loading="lazy"><span>8 · Mini-player pill</span></label>
-<label class="lay"><input type="radio" name="layout" value="vinyl"><img src="/previews/vinyl.jpg" alt="Preview of the rings around the album layout" width="667" height="375" loading="lazy"><span>9 · Rings around the album</span></label>
-</div>
-<label class="toggle" style="margin-top:14px"><input type="checkbox" id="dim"> Dim the screen at night (11 PM – 7 AM)</label>
-<p class="muted">These settings are per device, so your iPhone and Android can look different.</p></div>
+<div class="cz-h"><div class="grp">Customize</div><button type="button" class="lnk" id="pv-show" hidden>Show live preview</button></div>
+<p class="muted" style="margin:-4px 4px 10px">Everything here is for this device and applies right away. To use the same settings on your other devices, see Backup &amp; sync at the end.</p>
+<div class="search"><input type="search" id="q" placeholder="Search settings" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search settings"></div>
+<div class="pv" id="pv" hidden><div class="pv-h"><b>Live preview</b><select id="pv-page" aria-label="Page to preview"></select><button type="button" class="lnk" id="pv-hide">Hide</button></div><div class="pv-box" id="pv-box"></div></div>
+<div class="none" id="q-none" hidden>No settings match that. Try another word.</div>
+<div id="prefs"></div>
+<details class="sec" id="sec-sync" data-q="backup sync save load link copy export import code reset default other devices"><summary><span class="sum"><span class="t">Backup &amp; sync</span><span class="n">Use these settings on your other devices, or start over.</span></span></summary><div class="sec-b">
+<p class="muted" style="margin-top:0">Saving stores these settings with your link (not your logins: those are already there). Then on another device, open Settings and tap Load, or turn on “Keep this device in sync”.</p>
+<div class="st" id="pf-st"></div>
+<button class="btn" id="pf-save" type="button">Save these settings to my link</button>
+<button class="btn secondary" id="pf-load" type="button">Load settings from my link</button>
+<div class="fields" id="sync-fields" style="margin-top:14px"></div>
+<p class="muted" id="pf-follow" hidden>This device follows your link: when settings are saved to the link (from any device), they replace this device's settings within a minute. Changes you make here stay on this device until you tap Save.</p>
+<div class="flash" id="fl-pf"></div>
+<h3>Copy as text</h3>
+<p class="muted" style="margin-top:0">Another way to move settings: copy this code, then paste it on the other device.</p>
+<textarea id="pf-code" readonly rows="3" aria-label="Your settings as a code"></textarea>
+<button class="btn secondary" id="pf-copy" type="button">Copy</button>
+<input type="text" id="pf-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste a settings code (UH1.…)" style="margin-top:14px">
+<button class="btn secondary" id="pf-import" type="button">Use these settings</button>
+<button class="btn danger" id="pf-reset" type="button" style="margin-top:22px">Reset all settings on this device</button>
+</div></details>
 
-<div class="box"><h2>Pages</h2>
-<p class="muted" style="margin-top:0">Swipe on the main screen to open a page, and swipe back to return. Double-tap jumps back to the last page you were on. Per device.</p>
-<div class="fields">
-<label class="field">Swipe down opens<select id="pos-up"></select></label>
-<label class="field">Swipe up opens<select id="pos-down"></select></label>
-<label class="field">Swipe right opens<select id="pos-left"></select></label>
-<label class="field">Swipe left opens<select id="pos-right"></select></label>
-<label class="field">Go back to the main screen after<select id="autoret"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option><option value="never">Never</option></select></label>
-</div>
-<h3>Clock page</h3>
-<p class="muted" style="margin-top:0">Tap the clock for a timer or stopwatch. Hold it to switch styles.</p>
-<div class="fields"><label class="field">Style<select id="clockstyle"><option value="digital">Digital</option><option value="analog">Analog</option><option value="flip">Flip</option></select></label></div>
-<label class="toggle" style="margin-top:12px"><input type="checkbox" id="clock24"> 24-hour clock</label>
-<label class="toggle" style="margin-top:12px"><input type="checkbox" id="nightclock"> Warm red clock at night (11 PM – 7 AM)</label>
-</div>
-
-<div class="box"><h2>Sign out</h2>
+<div class="grp">Help</div>
+<details class="acc" id="acc-report"><summary><span class="t">Test report</span></summary><div class="acc-b">
+<p class="muted" style="margin-top:0">If something looks wrong, make a report and send it to Claude. It never contains your logins.</p>
+<button class="btn secondary" id="report" type="button">Test report (to send to Claude)</button>
+<button class="btn secondary" id="copy" type="button" hidden>Copy report</button>
+<pre id="out"></pre></div></details>
+<details class="acc" id="acc-out"><summary><span class="t">Sign out</span></summary><div class="acc-b">
 <button class="btn secondary" id="signout" type="button">Remove all logins from this link</button>
 <button class="btn secondary" id="forget" type="button">Forget this link on this device only</button>
-<div class="flash" id="fl-out"></div></div>
+<div class="flash" id="fl-out"></div></div></details>
 </div>
 <p class="muted" id="ver"></p>
 </div>
 <script src="/app.js"></script>
-<script>
-(function(){
-function $(id){return document.getElementById(id);}
-function flash(id,msg,ok){var el=$(id);el.className="flash "+(ok?"ok":"err");el.textContent=msg;}
-function copyText(text,btn,label){function ok(){btn.textContent="Copied ✓";setTimeout(function(){btn.textContent=label;},2500);}
- function fb(){var t=document.createElement("textarea");t.value=text;t.setAttribute("readonly","");document.body.appendChild(t);t.select();t.setSelectionRange(0,text.length);
-  var done=false;try{done=document.execCommand("copy");}catch(e){}document.body.removeChild(t);if(done)ok();else btn.textContent="Select the text and copy it";}
- if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,fb);else fb();}
-function status(){UH.api("status").then(function(r){["claude","codex","spotify"].forEach(function(s){var el=$("st-"+s);
- if(r.error||r.net){el.className="st bad";el.textContent=r.error||"Can't reach the server";return;}
- el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?(s==="spotify"?"Connected ✓ (saved in your link)":"Signed in ✓ (saved in your link)"):(s==="spotify"?"Not connected":"Not signed in");});
- if(!r.error&&!r.net){$("sp-setup").hidden=!!r.spotify;$("sp-connect").textContent=r.spotify?"Reconnect Spotify":"Connect Spotify";$("sp-disconnect").hidden=!r.spotify;
-  if(r.spotifyClientId&&!$("sp-client").value)$("sp-client").value=r.spotifyClientId;
-  if(r.spotifyReconnect)flash("fl-spotify","New: likes and recently played need one more Spotify permission. Tap Reconnect Spotify once.",true);
-  agShow(r);}});}
-function agCmd(t){var base=location.protocol+"//"+location.host;
- return "[Net.ServicePointManager]::SecurityProtocol=3072; $env:"+t+"; irm "+base+"/ag-helper.ps1 | iex";}
-function agShow(r){var a=r.ag||{},el=$("st-ag"),on=!!(a.connected&&r.agHelperKey);
- $("ag-off").hidden=on;$("ag-on").hidden=!on;
- if(on){$("ag-cmd").textContent=agCmd("USAGEHUB_TOKEN='"+r.agHelperKey+"'");$("ag-un").textContent=agCmd("USAGEHUB_UNINSTALL='1'");}
- if(!on){el.className="st bad";el.textContent="Not connected";}
- else if(!a.at){el.className="st";el.textContent="Waiting for the laptop helper…";}
- else{var ago=UH.fmt(Date.now()-a.at);el.className="st "+(a.running?"ok":"");
-  el.textContent=a.running?"Connected ✓ (last numbers "+ago+" ago)":"Helper connected, Antigravity closed (last numbers "+ago+" ago)";}}
-function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
-function show(){var k=UH.key();$("has-link").hidden=!k;$("no-link").hidden=!!k;$("signins").hidden=!k;
- if(k){$("link").textContent=UH.link(k);$("open-dash").href=UH.withKey("/");try{history.replaceState(null,"","/setup.html?k="+k);}catch(e){}status();prep("claude");prep("codex");}}
-$("create").addEventListener("click",function(){UH.newKey();show();flash("fl-link","Link created. Now sign in to Claude and ChatGPT below, then copy the link to your other devices.",true);});
-$("use-link").addEventListener("click",function(){if(UH.useLink($("in-link").value)){show();flash("fl-link","Using that link on this device.",true);}else flash("fl-link","That doesn't look like a Usage Hub link (it contains ?k=).",false);});
-$("copy-link").addEventListener("click",function(){copyText(UH.link(),this,"Copy link");});
-["claude","codex"].forEach(function(svc){
- $("save-"+svc).addEventListener("click",function(){var b=this,v=$("in-"+svc).value;b.textContent="Saving…";
-  UH.finishSignIn(svc,v).then(function(){flash("fl-"+svc,(svc==="claude"?"Claude":"ChatGPT")+" signed in ✓ It now works on every device with your link.",true);$("in-"+svc).value="";status();prep(svc);},
-   function(e){flash("fl-"+svc,e.message||String(e),false);prep(svc);}).then(function(){b.textContent="Save";});});
-});
-var report="";
-$("report").addEventListener("click",function(){var b=this;b.textContent="Checking…";
- UH.api("report").then(function(r){
-  var lines=["Usage Hub app "+UH.VERSION+" report - "+new Date().toISOString(),navigator.userAgent,""];
-  if(r.error||r.net)lines.push("Server: "+(r.error||"no connection"));
-  [["Claude",r.claude],["Codex (ChatGPT)",r.codex]].forEach(function(x){var s=x[1];if(!s)return;lines.push("== "+x[0]+" ==");
-   lines.push("Result: "+String(s.status).toUpperCase()+(s.message?" - "+s.message:""));
-   if(s.httpStatus!==undefined&&s.httpStatus!==null)lines.push("HTTP "+s.httpStatus);
-   if(s.tokenExpiresIn)lines.push("Login valid for "+Math.round(s.tokenExpiresIn/60000)+" min (renews automatically)");
-   (s.meters||[]).forEach(function(m){lines.push("  "+m.label+": "+Math.round(100-m.usedPercent)+"% left"+(m.resetsAt?", resets in "+UH.fmt(Date.parse(m.resetsAt)-Date.now()):""));});
-   if(s.extra&&Object.keys(s.extra).length)lines.push("Extra: "+JSON.stringify(s.extra));
-   if(s.shape)lines.push("Response shape (personal values hidden):\n"+JSON.stringify(s.shape,null,1));lines.push("");});
-  report=lines.join("\n");$("out").textContent=report;$("out").style.display="block";$("copy").hidden=false;b.textContent="Test report (to send to Claude)";});});
-$("copy").addEventListener("click",function(){copyText(report,this,"Copy report");});
-$("signout").addEventListener("click",function(){UH.api("signout").then(function(r){flash("fl-out",r.ok?"Both logins removed from this link.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
-$("forget").addEventListener("click",function(){UH.forgetKey();show();flash("fl-link","This device forgot the link. Your logins are still saved in the link itself.",true);});
-$("ag-setup").addEventListener("click",function(){var b=this;b.textContent="Setting up…";
- UH.api("ag_setup").then(function(r){b.textContent="Set up the laptop helper";
-  if(!r.ok){flash("fl-ag",r.error||"Couldn't reach the server",false);return;}
-  flash("fl-ag","Ready. Now run the command below on your laptop.",true);status();});});
-$("ag-copy").addEventListener("click",function(){copyText($("ag-cmd").textContent,this,"Copy install command");});
-$("ag-copy-un").addEventListener("click",function(){copyText($("ag-un").textContent,this,"Copy remove command");});
-$("ag-disconnect").addEventListener("click",function(){UH.api("ag_disconnect").then(function(r){flash("fl-ag",r.ok?"Antigravity disconnected. The helper on the laptop stops by itself.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
-$("sp-redirect").textContent=location.protocol+"//"+location.host+"/spotify-callback.html";
-$("copy-redirect").addEventListener("click",function(){copyText($("sp-redirect").textContent,this,"Copy redirect URI");});
-$("sp-connect").addEventListener("click",function(){var b=this,id=$("sp-client").value.trim();
- if($("sp-setup").hidden&&!id){$("sp-setup").hidden=false;flash("fl-spotify","Check the Client ID below, then tap Reconnect.",false);return;}
- b.textContent="Opening Spotify…";
- UH.api("spotify_start",{clientId:id}).then(function(r){if(r.ok&&r.url){location.href=r.url;return;}
-  flash("fl-spotify",r.error||"Couldn't start the Spotify sign-in.",false);b.textContent="Connect Spotify";});});
-$("sp-disconnect").addEventListener("click",function(){UH.api("spotify_disconnect").then(function(r){flash("fl-spotify",r.ok?"Spotify disconnected.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
-(function(){var cur=UH.get("uh.layout")||"usage",rs=document.getElementsByName("layout");if(cur==="swipe")cur="usage";
- for(var i=0;i<rs.length;i++){rs[i].checked=rs[i].value===cur;rs[i].addEventListener("change",function(){UH.set("uh.layout",this.value);});}})();
-$("dim").checked=UH.get("uh.dim")===true;
-(function(){var names={"":"Nothing",clock:"Clock",spotify:"Spotify",antigravity:"Antigravity"},def={up:"clock",down:"spotify",left:"antigravity",right:""};
- var saved=UH.get("uh.pages")||{},cur={};["up","down","left","right"].forEach(function(p){cur[p]=Object.prototype.hasOwnProperty.call(saved,p)?saved[p]:def[p];});
- ["up","down","left","right"].forEach(function(p){var sel=$("pos-"+p);
-  sel.innerHTML=Object.keys(names).map(function(k){return '<option value="'+k+'"'+(cur[p]===k?" selected":"")+'>'+names[k]+'</option>';}).join("");
-  sel.addEventListener("change",function(){var v=this.value;
-   if(v)["up","down","left","right"].forEach(function(o){if(o!==p&&cur[o]===v){cur[o]="";$("pos-"+o).value="";}}); // one place per page
-   cur[p]=v;UH.set("uh.pages",cur);});});
- var ar=UH.get("uh.autoReturn")||"60";$("autoret").value=ar;$("autoret").addEventListener("change",function(){UH.set("uh.autoReturn",this.value);});
- var cs=UH.get("uh.clockStyle")||"digital";$("clockstyle").value=cs;$("clockstyle").addEventListener("change",function(){UH.set("uh.clockStyle",this.value);});
- var c24=UH.get("uh.clock24");if(c24!==true&&c24!==false){try{c24=!new Intl.DateTimeFormat([],{hour:"numeric"}).resolvedOptions().hour12;}catch(e){c24=false;}}
- $("clock24").checked=c24;$("clock24").addEventListener("change",function(){UH.set("uh.clock24",this.checked);});
- $("nightclock").checked=UH.get("uh.nightClock")===true;$("nightclock").addEventListener("change",function(){UH.set("uh.nightClock",this.checked);});})();
-$("dim").addEventListener("change",function(){UH.set("uh.dim",this.checked?true:null);});
-$("ver").textContent="Usage Hub "+UH.VERSION;
-UH.migrateLocal().then(show,show);
-})();
-</script></body></html>
+<script src="/prefs.js"></script>
+<script src="/settings.js"></script>
+</body></html>
