@@ -98,6 +98,21 @@ h3{font-size:16px;margin:18px 0 6px}
 <div class="flash" id="fl-spotify"></div>
 <p class="muted">Play, pause and skip need Spotify Premium. The screen works as a remote for whatever device is playing.</p></div>
 
+<div class="box"><h2>Antigravity</h2><div class="st" id="st-ag">Checking…</div>
+<p class="muted" style="margin-top:0">Antigravity only shows its limits inside the app. A small helper on your Windows laptop reads them while Antigravity is open and sends just the numbers to your link, once a minute.</p>
+<div id="ag-off"><button class="btn" id="ag-setup" type="button">Set up the laptop helper</button></div>
+<div id="ag-on" hidden>
+<ol><li>On the laptop, open your link and come to <b>Settings → Antigravity</b> (or send yourself this command).</li>
+<li>Open <b>PowerShell</b>: Start, type <b>PowerShell</b>, press Enter.</li>
+<li>Paste this command and press Enter:<div class="link" id="ag-cmd"></div><button class="btn secondary" id="ag-copy" type="button">Copy install command</button></li>
+<li>Keep Antigravity open. The numbers show on the Antigravity page within a minute. The helper starts with Windows by itself.</li></ol>
+<h3>Remove it from the laptop</h3>
+<div class="link" id="ag-un"></div><button class="btn secondary" id="ag-copy-un" type="button">Copy remove command</button>
+<button class="btn secondary" id="ag-disconnect" type="button">Disconnect Antigravity</button>
+</div>
+<div class="flash" id="fl-ag"></div>
+<p class="muted">Unofficial: Antigravity has no public way to read its limits. The helper only reads the numbers Antigravity already shows you on the laptop. It never sends messages and never uses your Google login. Its key can only send these numbers. Windows only.</p></div>
+
 <div class="box"><h2>Display</h2>
 <p class="muted" style="margin-top:0">Screen layout for this device. Tap one to use it:</p>
 <div class="layouts" id="layouts">
@@ -147,7 +162,17 @@ function status(){UH.api("status").then(function(r){["claude","codex","spotify"]
  el.className="st "+(r[s]?"ok":"bad");el.textContent=r[s]?(s==="spotify"?"Connected ✓ (saved in your link)":"Signed in ✓ (saved in your link)"):(s==="spotify"?"Not connected":"Not signed in");});
  if(!r.error&&!r.net){$("sp-setup").hidden=!!r.spotify;$("sp-connect").textContent=r.spotify?"Reconnect Spotify":"Connect Spotify";$("sp-disconnect").hidden=!r.spotify;
   if(r.spotifyClientId&&!$("sp-client").value)$("sp-client").value=r.spotifyClientId;
-  if(r.spotifyReconnect)flash("fl-spotify","New: likes and recently played need one more Spotify permission. Tap Reconnect Spotify once.",true);}});}
+  if(r.spotifyReconnect)flash("fl-spotify","New: likes and recently played need one more Spotify permission. Tap Reconnect Spotify once.",true);
+  agShow(r);}});}
+function agCmd(t){var base=location.protocol+"//"+location.host;
+ return "[Net.ServicePointManager]::SecurityProtocol=3072; $env:"+t+"; irm "+base+"/ag-helper.ps1 | iex";}
+function agShow(r){var a=r.ag||{},el=$("st-ag"),on=!!(a.connected&&r.agHelperKey);
+ $("ag-off").hidden=on;$("ag-on").hidden=!on;
+ if(on){$("ag-cmd").textContent=agCmd("USAGEHUB_TOKEN='"+r.agHelperKey+"'");$("ag-un").textContent=agCmd("USAGEHUB_UNINSTALL='1'");}
+ if(!on){el.className="st bad";el.textContent="Not connected";}
+ else if(!a.at){el.className="st";el.textContent="Waiting for the laptop helper…";}
+ else{var ago=UH.fmt(Date.now()-a.at);el.className="st "+(a.running?"ok":"");
+  el.textContent=a.running?"Connected ✓ (last numbers "+ago+" ago)":"Helper connected, Antigravity closed (last numbers "+ago+" ago)";}}
 function prep(svc){UH.pending(svc).then(function(p){var a=$("go-"+svc);a.href=p.url;a.setAttribute("aria-disabled","false");});}
 function show(){var k=UH.key();$("has-link").hidden=!k;$("no-link").hidden=!!k;$("signins").hidden=!k;
  if(k){$("link").textContent=UH.link(k);$("open-dash").href=UH.withKey("/");try{history.replaceState(null,"","/setup.html?k="+k);}catch(e){}status();prep("claude");prep("codex");}}
@@ -175,6 +200,13 @@ $("report").addEventListener("click",function(){var b=this;b.textContent="Checki
 $("copy").addEventListener("click",function(){copyText(report,this,"Copy report");});
 $("signout").addEventListener("click",function(){UH.api("signout").then(function(r){flash("fl-out",r.ok?"Both logins removed from this link.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
 $("forget").addEventListener("click",function(){UH.forgetKey();show();flash("fl-link","This device forgot the link. Your logins are still saved in the link itself.",true);});
+$("ag-setup").addEventListener("click",function(){var b=this;b.textContent="Setting up…";
+ UH.api("ag_setup").then(function(r){b.textContent="Set up the laptop helper";
+  if(!r.ok){flash("fl-ag",r.error||"Couldn't reach the server",false);return;}
+  flash("fl-ag","Ready. Now run the command below on your laptop.",true);status();});});
+$("ag-copy").addEventListener("click",function(){copyText($("ag-cmd").textContent,this,"Copy install command");});
+$("ag-copy-un").addEventListener("click",function(){copyText($("ag-un").textContent,this,"Copy remove command");});
+$("ag-disconnect").addEventListener("click",function(){UH.api("ag_disconnect").then(function(r){flash("fl-ag",r.ok?"Antigravity disconnected. The helper on the laptop stops by itself.":(r.error||"Couldn't reach the server"),!!r.ok);status();});});
 $("sp-redirect").textContent=location.protocol+"//"+location.host+"/spotify-callback.html";
 $("copy-redirect").addEventListener("click",function(){copyText($("sp-redirect").textContent,this,"Copy redirect URI");});
 $("sp-connect").addEventListener("click",function(){var b=this,id=$("sp-client").value.trim();

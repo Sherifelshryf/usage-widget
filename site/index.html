@@ -9,7 +9,7 @@
 <title>Usage</title>
 <style>
 :root{--bg:#0a0b0f;--card:#181b23;--track:#2e323d;--fg:#f4f5f8;--muted:#b0b6c4;--faint:#8a90a0;
---claude:#e8875b;--claude2:#f2b48f;--codex:#5b9dff;--spot:#3ccf6e;--amber:#f2b33d;--red:#ff5a5f;--ok:#46c37b}
+--claude:#e8875b;--claude2:#f2b48f;--codex:#5b9dff;--spot:#3ccf6e;--ag:#9b8cff;--amber:#f2b33d;--red:#ff5a5f;--ok:#46c37b}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{touch-action:manipulation}
@@ -204,6 +204,13 @@ button.item:active{background:var(--card)}
 /* Antigravity page */
 .ag{flex:1;margin:0}
 .ag .empty small{display:block;margin-top:8px;font-size:13px;color:var(--faint)}
+.ag .rings{flex-wrap:wrap;align-content:center}
+.ag .gauge{width:auto;flex:1;min-width:0;padding:0 4px}
+.ag .ring{max-width:min(150px,calc(100vh - 175px))}
+.ag .nm{font-size:13px;color:var(--fg);margin-top:6px;text-align:center;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag .reset{margin-top:2px;font-size:12px}
+.ag .pct{font-size:30px}.ag .pct small{font-size:14px}
+.ag .meta{font-size:12px;color:var(--muted);text-align:center;padding:2px 8px 0}
 @media (orientation:landscape){
 body{padding:calc(env(safe-area-inset-top) + 10px) max(10px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px,env(safe-area-inset-left))}
 #cards{flex-direction:row}
@@ -306,6 +313,44 @@ function renderVinyl(){var el=document.getElementById("vinyl-side"),svg=document
    '<div class="r">'+(lm!==null?(lm>0?'resets in <span data-reset="'+Date.parse(it.m.resetsAt)+'">'+fmt(lm)+'</span>':"resetting…"):"&nbsp;")+'</div></div>';});
  el.innerHTML=h;svg.innerHTML=s;}
 
+// ── Antigravity page (numbers come from the laptop helper) ──
+var ag=UH.get("uh.ag");
+function takeAg(a){
+ // A different server instance may not have the helper's numbers yet: keep the last ones we saw.
+ if(a.connected&&a.waiting&&ag&&ag.connected&&ag.at&&ag.since===a.since)return;
+ ag=a;UH.set("uh.ag",a);}
+function agGroups(models){var g=[],idx={};
+ (models||[]).forEach(function(m){var k=m.remaining.toFixed(3)+"|"+(m.resetsAt||"");
+  var name=String(m.label||"Model").replace(/\s*\((high|low|medium|thinking)\)\s*$/i,"");
+  if(!idx.hasOwnProperty(k)){idx[k]=g.length;g.push({remaining:m.remaining,resetsAt:m.resetsAt,names:[]});}
+  var it=g[idx[k]];if(it.names.indexOf(name)<0)it.names.push(name);});
+ g.sort(function(a,b){return a.remaining-b.remaining;});
+ return g.slice(0,4);}
+function agGauge(it,n){var left=Math.round(it.remaining*100),used=100-left,off=C*(1-left/100);
+ var lm=it.resetsAt?Date.parse(it.resetsAt)-now():null;
+ var r=it.resetsAt&&left<100?(lm>0?'resets in <b data-reset="'+Date.parse(it.resetsAt)+'">'+fmt(lm)+'</b>':'resetting…'):'&nbsp;';
+ var nm=it.names.length>2?it.names[0]+" +"+(it.names.length-1):it.names.join(" · ");
+ return '<div class="gauge" style="max-width:'+Math.floor(100/n)+'%"><div class="ring"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="11"/>'+
+  '<circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke="'+color(used,"var(--ag)")+'" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+off.toFixed(2)+'"/></svg>'+
+  '<div class="mid"><div class="pct">'+left+'<small>%</small></div><div class="lbl">left</div></div></div>'+
+  '<div class="nm">'+esc(nm)+'</div><div class="reset">'+r+'</div></div>';}
+function renderAg(){var els=document.querySelectorAll("[data-ag]");if(!els.length)return;
+ var st="",cls="",body;
+ if(!ag)body='<div class="empty">Checking…</div>';
+ else if(!ag.connected)body='<div class="empty"><div>Antigravity isn\'t connected.<small>Settings → Antigravity sets up a small helper on your laptop.</small><br><a href="'+setup()+'">Open Settings</a></div></div>';
+ else if(!ag.at)body='<div class="empty"><div>Waiting for your laptop…<small>Run the install command from Settings → Antigravity on the laptop, and keep Antigravity open.</small></div></div>';
+ else{var gs=agGroups(ag.models),old=now()-ag.at>5*60*1000;
+  cls=ag.running&&!old?"":"stale";
+  st='<b></b><span>'+(ag.running?(old?"last update ":"updated "):"Antigravity closed · ")+'<span data-age="'+ag.at+'">'+fmt(now()-ag.at)+'</span> ago</span>';
+  if(gs.length)body='<div class="rings">'+gs.map(function(it){return agGauge(it,gs.length);}).join("")+'</div>';
+  else body='<div class="empty"><div>'+(ag.running?"Antigravity didn't report any model limits.":"Open Antigravity on your laptop to see its limits.")+'</div></div>';
+  var meta=[];if(ag.plan)meta.push(esc(ag.plan));
+  if(ag.credits&&ag.credits.available!==null&&ag.credits.available!==undefined)meta.push(esc(String(ag.credits.available))+(ag.credits.monthly?" / "+esc(String(ag.credits.monthly)):"")+" credits");
+  if(meta.length)body+='<div class="meta">'+meta.join(" · ")+'</div>';}
+ for(var i=0;i<els.length;i++){var s=els[i].querySelector(".status");s.className="status "+cls;s.innerHTML=st;
+  var kids=els[i].querySelectorAll(".rings,.empty,.meta"),j;for(j=0;j<kids.length;j++)kids[j].parentNode.removeChild(kids[j]);
+  els[i].insertAdjacentHTML("beforeend",body);}}
+
 // ── layouts ──
 function build(){var l=layout(),a=document.getElementById("app"),h;
  if(l==="bar")h=cardsHtml()+'<div class="sp-bar" data-sp="box">'+art()+'<div class="txt"><div class="t1" data-sp="title"></div><div class="t2" data-sp="artist"></div></div>'+ctl()+'<div class="prog"><i data-sp="prog"></i></div></div>';
@@ -348,7 +393,7 @@ function draw(){document.getElementById("settings").href=setup();
  if(!UH.key()){welcome("Open Settings to create your link and sign in to Claude and ChatGPT.");return;}
  if(last&&last.claude&&last.codex&&last.claude.status==="signedout"&&last.codex.status==="signedout"&&!(last.claude.meters||[]).length){welcome("Sign in to Claude and ChatGPT to see your limits here.");return;}
  if(built!==layout())build();
- render("claude",last&&last.claude,"var(--claude)");render("codex",last&&last.codex,"var(--codex)");renderVinyl();drawPlayer();}
+ render("claude",last&&last.claude,"var(--claude)");render("codex",last&&last.codex,"var(--codex)");renderVinyl();drawPlayer();renderAg();}
 function bodyClass(){var d=new Date(),hr=d.getHours();
  document.body.className="L-"+layout()+((UH.get("uh.dim")===true&&(hr>=23||hr<7))?" dim":"")+(document.body.classList.contains("has-art")?" has-art":"");}
 function tick(){var t=now(),i,a=document.querySelectorAll("[data-reset]");for(i=0;i<a.length;i++)a[i].textContent=fmt(+a[i].getAttribute("data-reset")-t);
@@ -361,11 +406,12 @@ function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.s
 // ── polling: every 30 s; every 8 s while music plays on a Spotify layout ──
 function schedule(ms){clearTimeout(timer);timer=setTimeout(function(){poll(false);},ms);}
 function poll(force,spForce){if(!UH.key()){draw();return;}if(busy)return;if(document.hidden){schedule(5000);return;}busy=true;
- UH.api("usage",{force:!!force,spotify:spotOn(),spotifyForce:!!spForce}).then(function(r){busy=false;
+ UH.api("usage",{force:!!force,spotify:spotOn(),spotifyForce:!!spForce,ag:hasPage("antigravity")}).then(function(r){busy=false;
   if(r.net||r.httpError===503||r.httpError===500||(r.httpError&&r.httpError>=502)){offline=true;}
   else if(r.httpError){offline=false;welcome(r.error||"This link doesn't work. Open Settings.");schedule(30000);return;}
   else{offline=false;offset=r.now-Date.now();last={claude:r.claude,codex:r.codex};UH.set("uh.last",last);
-   if(r.spotify){sp=r.spotify;spAt=Date.now();}}
+   if(r.spotify){sp=r.spotify;spAt=Date.now();}
+   if(r.antigravity)takeAg(r.antigravity);}
   draw();tick();schedule(pollMs());});}
 function pollMs(){var playing=sp&&sp.playing;if(playing&&curType()==="spotify")return 5000;if(playing&&spotOn())return 8000;return 30000;}
 function start(){var k=UH.key();if(k&&location.search.indexOf("k="+k)<0){try{history.replaceState(null,"","/?k="+k);}catch(e){}}
@@ -430,13 +476,13 @@ function pageHtml(t){
   '<button class="cb" data-panel="devices" aria-label="Choose a device">'+ICON.devices+'</button>'+
   '<button class="cb" data-panel="queue" aria-label="Up next and recently played">'+ICON.queue+'</button></div></div>'+
   '<div class="panel" data-noswipe hidden></div></div>';
- if(t==="antigravity")return '<div class="card ag"><div class="head"><div class="name"><i style="background:#9b8cff"></i>Antigravity</div></div>'+
-  '<div class="empty"><div>Antigravity usage isn\'t connected yet.<small>For now, Antigravity shows it in its own Settings → Models.</small></div></div></div>';
+ if(t==="antigravity")return '<div class="card ag" data-ag><div class="head"><div class="name"><i style="background:var(--ag)"></i>Antigravity</div><div class="status"></div></div>'+
+  '<div class="empty">Checking…</div></div>';
  return "";}
 function buildPages(){var m=pageMap();
  POS.forEach(function(p){var el=document.getElementById("pg-"+p);el.innerHTML=m[p]?pageHtml(m[p]):"";});
  var h="";POS.forEach(function(p){if(m[p])h+='<button class="hint h-'+p+'" data-go="'+p+'">'+CHEV[p]+esc(PAGE_NAMES[m[p]])+'</button>';});
- document.getElementById("hints").innerHTML=h;navdots();lastArt=null;renderClocks();renderTools();}
+ document.getElementById("hints").innerHTML=h;navdots();lastArt=null;renderClocks();renderTools();renderAg();}
 function navdots(){var m=pageMap(),h='<i class="nd-home'+(cur==="home"?" on":"")+'"></i>';
  POS.forEach(function(p){if(m[p])h+='<i class="nd-'+p+(cur===p?" on":"")+'"></i>';});document.getElementById("navdots").innerHTML=h;}
 function go(pos){if(pos===cur)return;var m=pageMap();if(pos!=="home"&&!m[pos])return;

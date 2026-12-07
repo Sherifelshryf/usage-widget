@@ -8,7 +8,9 @@
 //   spotify_start {clientId, redirectUri} -> Spotify sign-in URL (the sign-in in progress is kept ~15 min)
 //   spotify_finish {nonce, code}         -> called by /spotify-callback.html; saves the Spotify login
 //   spotify_control {cmd: play|pause|next|prev}, spotify_disconnect
-//   usage {spotify: true} also returns what's playing
+//   usage {spotify: true} also returns what's playing; {ag: true} also returns Antigravity numbers
+//   ag_setup / ag_disconnect -> a key for the laptop helper (it can only send Antigravity numbers)
+//   ag_push {t, data}        -> called by the laptop helper with that key (no link key)
 // Logins are never returned, logged, or stored unencrypted.
 //
 // Storage budget: Vercel Blob's free plan allows ~10k reads and ~2k writes a month. So the
@@ -34,6 +36,10 @@ const USAGE = new Map();
 const SPOT = new Map();
 const SPOT_TTL = TEST_TTL ? 300 : 4000;
 const PENDING_MAX_AGE = 15 * 60 * 1000;
+// Antigravity numbers from the laptop helper: memory only (pushed every minute, never stored)
+const AG = new Map();      // link id -> { data, at }
+const AGKEYS = new Map();  // helper key hash -> { k } (cached lookup; stored encrypted under agkeys/)
+const AG_MIN_GAP = TEST_TTL ? 50 : 15 * 1000;
 
 async function getState(h, fresh) {
   const m = MEMO.get(h.id);
@@ -269,6 +275,70 @@ async function spotifyNow(h, force) {
     slot.inflight = null;
   }
 }
+
+// ── Antigravity laptop helper ──
+const crypto = require("crypto");
+function agIds(t) {
+  return {
+    hash: crypto.createHash("sha256").update("usage-hub:ag-id:" + t).digest("hex"),
+    key: crypto.createHash("sha256").update("usage-hub:ag:" + t).digest(),
+  };
+}
+function agPath(hash) { return "agkeys/" + hash + ".txt"; }
+const clampNum = (v, lo, hi) => { const n = typeof v === "string" ? parseFloat(v) : v; return typeof n === "number" && isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+const shortStr = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").slice(0, max) : "");
+// Keep only quota numbers from the helper; anything else is dropped.
+function cleanAg(d) {
+  if (!d || typeof d !== "object") return null;
+  const out = { running: d.running !== false, plan: shortStr(d.plan, 40), models: [], credits: null };
+  if (Array.isArray(d.models)) {
+    for (const m of d.models.slice(0, 30)) {
+      if (!m || typeof m !== "object") continue;
+      const remaining = clampNum(m.remaining, 0, 1);
+      if (remaining === null) continue;
+      let resetsAt = null;
+      if (typeof m.resetTime === "string" || typeof m.resetTime === "number") {
+        const n = typeof m.resetTime === "number" ? m.resetTime : Number(m.resetTime);
+        const t = isFinite(n) && String(m.resetTime).trim() !== "" ? new Date(n > 1e12 ? n : n * 1000) : new Date(m.resetTime);
+        if (!isNaN(t.getTime())) resetsAt = t.toISOString();
+      }
+      out.models.push({ label: shortStr(m.label, 60) || "Model", remaining, resetsAt, exhausted: m.exhausted === true || remaining === 0 });
+    }
+  }
+  if (d.credits && typeof d.credits === "object") {
+    const available = clampNum(d.credits.available, 0, 1e9), monthly = clampNum(d.credits.monthly, 0, 1e9);
+    if (available !== null || monthly !== null) out.credits = { available, monthly };
+  }
+  return out;
+}
+function agView(state, h) {
+  if (!state.ag || !state.ag.hash) return { connected: false };
+  const a = AG.get(h.id), since = state.ag.at || 0;
+  return a ? Object.assign({ connected: true, since, at: a.at }, a.data) : { connected: true, since, waiting: true };
+}
+async function agPush(req, res, b) {
+  if (typeof b.t !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(b.t)) return send(res, 400, { ok: false, error: "bad key" });
+  const ids = agIds(b.t);
+  let ent = AGKEYS.get(ids.hash);
+  if (!ent) {
+    let rec = null;
+    try { rec = await L.getRecord(agPath(ids.hash), ids.key); } catch (e) { rec = null; }
+    if (!rec || !L.validKey(rec.k)) return send(res, 403, { ok: false, error: "This helper key was disconnected. Set it up again in Settings." });
+    ent = { k: rec.k };
+    AGKEYS.set(ids.hash, ent);
+  }
+  const h = L.ids(ent.k);
+  const st = (await getState(h, false)).state;
+  if (!st.ag || st.ag.hash !== ids.hash) { AGKEYS.delete(ids.hash); return send(res, 403, { ok: false, error: "This helper key was disconnected. Set it up again in Settings." }); }
+  const prev = AG.get(h.id);
+  if (prev && Date.now() - prev.at < AG_MIN_GAP) return send(res, 200, { ok: true, skipped: true });
+  const data = cleanAg(b.data);
+  if (!data) return send(res, 400, { ok: false, error: "bad data" });
+  if (!data.running && prev) { data.models = prev.data.models; data.plan = data.plan || prev.data.plan; data.credits = data.credits || prev.data.credits; }
+  AG.set(h.id, { data, at: Date.now() });
+  return send(res, 200, { ok: true, models: data.models.length });
+}
+
 function expectedRedirect(req) {
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   return (process.env.UH_TEST_UPSTREAM ? "http://" : "https://") + host + "/spotify-callback.html";
@@ -280,6 +350,9 @@ async function handler(req, res) {
   let b;
   try { b = await readJson(req); } catch (e) { return send(res, 400, { error: "bad request" }); }
   if (b && b.action === "spotify_finish") return spotifyFinish(req, res, b);
+  if (b && b.action === "ag_push") {
+    try { return await agPush(req, res, b); } catch (e) { console.error("[hub] ag_push failed", e && e.name); return send(res, 503, { ok: false, error: "Server busy" }); }
+  }
   if (!b || !L.validKey(b.k)) return send(res, 400, { error: "This link is missing its key. Open the full link again." });
   const h = L.ids(b.k);
   const t0 = Date.now();
@@ -296,7 +369,8 @@ async function handler(req, res) {
       const { state } = await getState(h, true);
       return done(200, { claude: !!(state.claude && state.claude.tokens), codex: !!(state.codex && state.codex.tokens),
         spotify: !!(state.spotify && state.spotify.tokens), spotifyClientId: (state.spotify && state.spotify.clientId) || null,
-        spotifyReconnect: !!(state.spotify && state.spotify.tokens && !S.hasScope(state.spotify.tokens, "user-library-modify")) });
+        spotifyReconnect: !!(state.spotify && state.spotify.tokens && !S.hasScope(state.spotify.tokens, "user-library-modify")),
+        agHelperKey: (state.ag && state.ag.key) || null, ag: agView(state, h) });
     }
     if (b.action === "usage" || b.action === "report") {
       const problems = {};
@@ -315,6 +389,7 @@ async function handler(req, res) {
         if (problems[svc] && !out[svc].message) out[svc].message = problems[svc];
       }
       if (b.spotify || b.action === "report") out.spotify = await spotifyNow(h, !!b.spotifyForce);
+      if (b.ag || b.action === "report") out.antigravity = agView(state, h);
       return done(200, out);
     }
     if (b.action === "signin" || b.action === "import") {
@@ -381,14 +456,34 @@ async function handler(req, res) {
         queue: q && q.status === 200 ? S.parseQueue(q.json) : [],
         recent: rp && rp.status === 200 ? S.parseRecent(rp.json) : [] });
     }
+    if (b.action === "ag_setup") {
+      const cur = (await getState(h, true)).state.ag;
+      if (cur && cur.key) return done(200, { ok: true, key: cur.key }); // already set up: same key
+      const key = require("crypto").randomBytes(32).toString("base64url");
+      const ids = agIds(key);
+      await L.putRecord(agPath(ids.hash), ids.key, { k: b.k });
+      await writeState(h, (st) => { st.ag = { hash: ids.hash, key, at: Date.now() }; return st; });
+      AGKEYS.set(ids.hash, { k: b.k });
+      return done(200, { ok: true, key });
+    }
+    if (b.action === "ag_disconnect") {
+      const cur = (await getState(h, true)).state.ag;
+      if (cur && cur.hash) { await L.delRecord(agPath(cur.hash)); AGKEYS.delete(cur.hash); }
+      await writeState(h, (st) => { if (!st.ag) return null; delete st.ag; return st; });
+      AG.delete(h.id);
+      return done(200, { ok: true });
+    }
     if (b.action === "spotify_disconnect") {
       await writeState(h, (st) => { if (!st.spotify) return null; delete st.spotify; return st; });
       SPOT.delete(h.id);
       return done(200, { ok: true });
     }
     if (b.action === "signout") {
+      const agCur = (await getState(h, true)).state.ag;
+      if (agCur && agCur.hash) { await L.delRecord(agPath(agCur.hash)); AGKEYS.delete(agCur.hash); }
       await writeState(h, (st) => (Object.keys(st).length ? {} : null));
       USAGE.delete(h.id);
+      AG.delete(h.id);
       SPOT.delete(h.id);
       return done(200, { ok: true });
     }

@@ -38,10 +38,15 @@ show "% left" (ring starts full and shrinks as you use it); the user asked for t
   device picker (transfer), up next + recently played (tap to play). Feb 2026 Dev Mode rules: library endpoints
   moved to `/me/library`; player endpoints still available. Likes/recent need the newer scopes; older logins
   get a "Reconnect Spotify once" hint.
-- **Antigravity:** page exists but shows "not connected". Google says third-party reading of Antigravity
-  quota is not permitted and users report account suspensions for using Antigravity logins in outside tools.
-  Do NOT connect the user's Google account to it. Only a local helper on the laptop reading the IDE was found,
-  and the user wants nothing on the laptop; ask before building any data source.
+- **Antigravity (laptop helper, user-approved exception to "nothing on the laptop"):** Settings → Antigravity →
+  `ag_setup` makes a helper key (stored encrypted under `agkeys/`, written once). `site/ag-helper.ps1` (Windows
+  PowerShell 5.1/7, ASCII only, installed with `$env:USAGEHUB_TOKEN='KEY'; irm …/ag-helper.ps1 | iex`) saves itself to
+  `%LOCALAPPDATA%\UsageHub`, adds a Startup shortcut, finds Antigravity's local `language_server*` process
+  (`--csrf_token`, listening ports) and calls `GetUserStatus` on 127.0.0.1 once a minute, then sends only quota numbers
+  with `ag_push` (no link key; that key can only push). Pushes live in server memory only (never storage), are
+  rate-limited to one per 15 s, and keep the last numbers when Antigravity is closed. Another server instance may not
+  have them yet, so the page keeps its last copy (`uh.ag`). Never send messages to Antigravity, never use the user's
+  Google login. The helper could not be run here (no PowerShell), so it is untested on Windows: ask for its output.
 - The user said **do not use Supabase**. (An unused Supabase project "usage-hub" was created by mistake.)
 - Why not iSH: iOS pauses location updates on a stationary phone, so iSH (ish/) got frozen often.
   `ish/` and `scriptable/` are earlier approaches, kept for reference.

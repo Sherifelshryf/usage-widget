@@ -359,7 +359,7 @@ async function main() {
   // swipe right -> Antigravity, swipe left -> home
   await touch(120, 190, 520, 190);
   assert.ok(await isOn("left"), "swipe right opens Antigravity");
-  assert.match(await P.textContent("#pg-left"), /isn't connected/);
+  await P.waitForFunction(() => /isn't connected/.test(document.getElementById("pg-left").textContent));
   await touch(520, 190, 120, 190);
   assert.ok(!(await isOn("left")));
   // double-tap: back to the last page, and again back home
@@ -374,6 +374,65 @@ async function main() {
   await P.selectOption("#pos-right", "clock");
   assert.deepEqual(await P.$$eval("#pos-up, #pos-down, #pos-left, #pos-right", (e) => e.map((s) => s.value)), ["", "spotify", "antigravity", "clock"]);
   if (process.env.SHOT_DIR) { await P.setViewportSize({ width: 375, height: 667 }); await P.evaluate(() => document.getElementById("pos-up").scrollIntoView()); await P.screenshot({ path: process.env.SHOT_DIR + "/settings-pages.png" }); }
+  assert.deepEqual(P.errors, []);
+
+  // ── Antigravity: laptop helper key, pushes, dashboard page ──
+  assert.equal((await api({ action: "ag_push", t: "bad" })).status, 400);
+  assert.equal((await api({ action: "ag_push", t: "x".repeat(43), data: { running: true } })).status, 403);
+  await P.waitForSelector("#ag-setup");
+  assert.match(await P.textContent("#st-ag"), /Not connected/);
+  const sAg = Object.assign({}, L.MEM_STATS);
+  await P.click("#ag-setup");
+  await P.waitForSelector("#ag-on:not([hidden])");
+  assert.equal(L.MEM_STATS.puts - sAg.puts, 2, "setup writes the helper key record + the link once");
+  const agCmd = (await P.textContent("#ag-cmd")).trim();
+  assert.ok(agCmd.includes("irm " + base + "/ag-helper.ps1 | iex"), agCmd);
+  const agKey = /USAGEHUB_TOKEN='([A-Za-z0-9_-]{43})'/.exec(agCmd)[1];
+  assert.match(await P.textContent("#ag-un"), /USAGEHUB_UNINSTALL='1'/);
+  assert.match(await P.textContent("#st-ag"), /Waiting for the laptop helper/);
+  await P.click("#ag-setup").catch(() => {}); // hidden now; setting up again keeps the same key
+  assert.equal((await (await api({ action: "ag_setup", k })).json()).key, agKey);
+  const resetAt = new Date(Date.now() + 3 * 3600e3).toISOString();
+  const agData = { running: true, plan: "Google AI Pro", email: "someone@example.com", credits: { available: 480, monthly: 500 }, models: [
+    { label: "Gemini 3 Pro (High)", remaining: 0.6, resetTime: resetAt, exhausted: false },
+    { label: "Gemini 3 Pro (Low)", remaining: 0.6, resetTime: resetAt, exhausted: false },
+    { label: "Gemini 3 Flash", remaining: 0.15, resetTime: resetAt, exhausted: false },
+    { label: "Claude Sonnet 4.5", remaining: 1, resetTime: "", exhausted: false },
+    { label: "<b>bad</b>", remaining: "nope" }] };
+  const sPush = Object.assign({}, L.MEM_STATS);
+  const pushed = await (await api({ action: "ag_push", t: agKey, data: agData })).json();
+  assert.deepEqual(pushed, { ok: true, models: 4 });
+  assert.equal((await (await api({ action: "ag_push", t: agKey, data: agData })).json()).skipped, true, "too-fast pushes are skipped");
+  assert.equal(L.MEM_STATS.puts - sPush.puts + L.MEM_STATS.gets - sPush.gets, 0, "pushes never touch storage");
+  const asLink = await (await api({ action: "status", k: agKey })).json();
+  assert.equal(asLink.claude, false, "the helper key can't open the link");
+  const u1 = await (await api({ action: "usage", k, ag: true })).json();
+  assert.equal(u1.antigravity.connected, true); assert.equal(u1.antigravity.running, true);
+  assert.equal(u1.antigravity.models.length, 4); assert.equal(u1.antigravity.plan, "Google AI Pro");
+  assert.ok(!JSON.stringify(u1).includes("someone@example.com"), "no email kept");
+  await P.goto(base + "/setup.html");
+  await P.waitForFunction(() => /Connected/.test(document.getElementById("st-ag").textContent));
+  await P.setViewportSize({ width: 667, height: 375 });
+  await P.goto(link);
+  await P.waitForSelector("#cards .pct");
+  await touch(120, 190, 520, 190);
+  assert.ok(await isOn("left"));
+  await P.waitForFunction(() => document.querySelectorAll("#pg-left .pct").length === 3);
+  const agText = await P.textContent("#pg-left");
+  assert.match(agText, /Gemini 3 Flash/); assert.match(agText, /Gemini 3 Pro/); assert.ok(!/Low|High/.test(agText));
+  assert.match(agText, /15%/); assert.match(agText, /60%/); assert.match(agText, /480 \/ 500 credits/); assert.match(agText, /resets in/);
+  if (process.env.SHOT_DIR) await P.screenshot({ path: process.env.SHOT_DIR + "/page-antigravity.png" });
+  await P.waitForTimeout(80);
+  assert.equal((await (await api({ action: "ag_push", t: agKey, data: { running: false } })).json()).ok, true);
+  const u2 = await (await api({ action: "usage", k, ag: true })).json();
+  assert.equal(u2.antigravity.running, false); assert.equal(u2.antigravity.models.length, 4, "closed: last numbers kept");
+  await P.goto(base + "/setup.html");
+  await P.waitForFunction(() => /Antigravity closed/.test(document.getElementById("st-ag").textContent));
+  await P.click("#ag-disconnect");
+  await P.waitForSelector("#ag-off:not([hidden])");
+  await P.waitForTimeout(80);
+  assert.equal((await api({ action: "ag_push", t: agKey, data: agData })).status, 403, "disconnected key stops working");
+  assert.deepEqual((await (await api({ action: "usage", k, ag: true })).json()).antigravity, { connected: false });
   assert.deepEqual(P.errors, []);
 
   // "usage only" layout still looks like before
@@ -391,7 +450,7 @@ async function main() {
   // ── sign out from one device signs out the link everywhere ──
   await api({ action: "signout", k });
   const st = await (await api({ action: "status", k })).json();
-  assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null, spotifyReconnect: false });
+  assert.deepEqual(st, { claude: false, codex: false, spotify: false, spotifyClientId: null, spotifyReconnect: false, agHelperKey: null, ag: { connected: false } });
 
   for (const p of [A, B, C]) assert.deepEqual(p.errors, []);
   await browser.close(); site.close(); upstream.close();

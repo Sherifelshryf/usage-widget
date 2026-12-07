@@ -120,5 +120,7 @@ with open(os.path.join(SITE, "vercel.json"), "w") as f:
         {"source": src, "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
         for src in ("/", "/index.html", "/setup.html", "/app.js")] + [
         {"source": "/hub.py", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"}]},
+        {"source": "/ag-helper.ps1", "headers": [{"key": "Content-Type", "value": "text/plain; charset=utf-8"},
+                                                 {"key": "Cache-Control", "value": "no-cache"}]},
         {"source": "/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex"}]}]}, f, indent=2)
 print("site built:", sorted(os.listdir(SITE)))
